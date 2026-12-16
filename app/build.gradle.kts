@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,6 +9,8 @@ plugins {
 android {
     namespace = "io.github.bertugbodur.otoyol.navigasyon"
     compileSdk = 36
+    // Kurulu NDK: yerel kütüphanelerin hata ayıklama sembolleri silinir (Valhalla 133 MB → ~10 MB).
+    ndkVersion = "27.1.12297006"
 
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -18,11 +22,22 @@ android {
         versionName = "0.1.0"
     }
 
+    // Yükleme anahtarı repoda değil: ~/.otoyol-imza/imza.properties (ya da -PotoyolImza=<dosya>).
+    // Yoksa sürüm derlemesi hata ayıklama anahtarıyla imzalanır (yalnız yan yükleme içindir, Play kabul etmez).
+    val imzaDosyasi = file((findProperty("otoyolImza") as String?) ?: "${System.getProperty("user.home")}/.otoyol-imza/imza.properties")
+    signingConfigs {
+        if (imzaDosyasi.exists()) create("yukleme") {
+            val p = Properties().apply { imzaDosyasi.inputStream().use { load(it) } }
+            storeFile = file(p.getProperty("storeFile"))
+            storePassword = p.getProperty("storePassword")
+            keyAlias = p.getProperty("keyAlias")
+            keyPassword = p.getProperty("keyPassword")
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Yan yükleme (sideload) için yerel hata ayıklama anahtarıyla imzalanır; mağaza yayını yok.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("yukleme") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

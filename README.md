@@ -2,13 +2,14 @@
 
 Türkiye için internetsiz navigasyon uygulaması: otoyol kütüphanesinin haritası, bütün yollar ve 3D binalar,
 cihazda arama, cihazda rota (Valhalla) ve Türkçe sesli yönlendirme (Ferrostar + Android TTS).
-Android multimedya üniteleri (Android 10+) ve telefonlar için; mağaza yok, APK yan yüklenir.
+Android multimedya üniteleri (Android 10+) ve telefonlar için. İnternet izni yoktur; konum cihazdan çıkmaz.
 
 ## Derleme
 
 ```
 cd apps/navigasyon
 ./gradlew :app:assembleDebug     # app/build/outputs/apk/debug/app-<abi>-debug.apk
+./gradlew assembleRelease bundleRelease   # imzalı sürüm APK'leri ve AAB (FAZ8-NOTLAR.md)
 ```
 
 Gereken: JDK 17+, Android SDK (compileSdk 36). **NDK kurulu değilse** Valhalla kütüphanesinin hata ayıklama
@@ -38,4 +39,5 @@ Harita stili, fontlar ve sprite'lar APK'ya `packages/map/assets` klasöründen g
 
 Ses için cihazda Türkçe TTS sesi kurulu olmalı (Ayarlar → Metin okuma → Türkçe ses verisi).
 
-Durum raporları: [FAZ0-ENVANTER.md](FAZ0-ENVANTER.md), [FAZ1-NOTLAR.md](FAZ1-NOTLAR.md), [FAZ2-NOTLAR.md](FAZ2-NOTLAR.md), [FAZ3-NOTLAR.md](FAZ3-NOTLAR.md).
+Durum raporları: [FAZ0-ENVANTER.md](FAZ0-ENVANTER.md), [FAZ1-NOTLAR.md](FAZ1-NOTLAR.md), [FAZ2-NOTLAR.md](FAZ2-NOTLAR.md), [FAZ3-NOTLAR.md](FAZ3-NOTLAR.md), [FAZ4-NOTLAR.md](FAZ4-NOTLAR.md), [FAZ5-NOTLAR.md](FAZ5-NOTLAR.md), [FAZ6-NOTLAR.md](FAZ6-NOTLAR.md), [FAZ8-NOTLAR.md](FAZ8-NOTLAR.md).
+Mağaza metinleri ve gizlilik politikası: [magaza/](magaza/).
