@@ -21,7 +21,15 @@ import java.io.File
 data class RotaSecenek(val otoyoldanKacin: Boolean = false, val ucretlidenKacin: Boolean = false)
 
 /** Hesaplanan bir rota ve Valhalla'nın OSRM yanıtındaki yol sınıflarından çıkan bilgiler. */
-data class RotaSonuc(val rota: Route, val ucretli: Boolean, val otoyol: Boolean)
+data class RotaSonuc(val rota: Route, val ucretli: Boolean, val otoyol: Boolean, val adimlar: List<Adim> = emptyList())
+
+/** OSRM yanıtındaki bir adım: yol adı, yol numarası (O-4, D-100), uzunluk ve otoyol mu. Sırası Route.steps ile aynı. */
+data class Adim(val ad: String, val ref: String, val metre: Double, val otoyol: Boolean) {
+    /** Adımın otoyol numarası (ref "O-4;E-80" gibi olabilir). */
+    val otoyolNo: String? get() = ref.split(';', ' ').map { it.trim() }.firstOrNull { OTOYOL_NO.matches(it) }
+
+    companion object { private val OTOYOL_NO = Regex("O-\\d+[A-Z]?") }
+}
 
 /**
  * Cihazda, internetsiz rota: Valhalla (valhalla_tiles.tar) → OSRM biçimi → Ferrostar Route.
@@ -42,16 +50,27 @@ class Rota(private val context: Context, private val tar: File) : CustomRoutePro
         val yanit = motor().routeRaw(istek(konum, hedefler, secenek, alternatif = 2).toString())
         val rotalar = ayristirici.parseResponse(yanit.toByteArray())
         val siniflar = yolSiniflari(yanit)
+        val adimlar = adimlar(yanit)
         return rotalar.mapIndexed { i, r ->
             val s = siniflar.getOrElse(i) { emptySet() }
-            RotaSonuc(r, ucretli = "toll" in s, otoyol = "motorway" in s)
-        }
+            val a = adimlar.getOrElse(i) { emptyList() }.takeIf { it.size == r.steps.size }.orEmpty()
+            sonAdimlar = a
+            RotaSonuc(r, ucretli = "toll" in s, otoyol = "motorway" in s, adimlar = a)
+        }.also { l -> sonAdimlar = l.firstOrNull()?.adimlar.orEmpty() }
     }
+
+    /** Son hesaplanan (ya da yeniden hesaplanan) rotanın adımları; seyir ekranı kullanır. */
+    @Volatile var sonAdimlar: List<Adim> = emptyList(); private set
+
+    /** Önizlemede seçilen rota başlatılınca onun adımları geçerli olur. */
+    fun adimlariSec(a: List<Adim>) { sonAdimlar = a }
 
     /** Ferrostar: seyir sırasında rotadan çıkınca. Alternatif istenmez (daha hızlı). */
     override suspend fun getRoutes(userLocation: UserLocation, waypoints: List<Waypoint>): List<Route> {
         val yanit = motor().routeRaw(istek(userLocation, waypoints, secenek, alternatif = 0).toString())
-        return ayristirici.parseResponse(yanit.toByteArray())
+        val rotalar = ayristirici.parseResponse(yanit.toByteArray())
+        adimlar(yanit).firstOrNull()?.takeIf { it.size == rotalar.firstOrNull()?.steps?.size }?.let { sonAdimlar = it }
+        return rotalar
     }
 
     override fun close() { motor?.close(); motor = null }
@@ -79,6 +98,29 @@ class Rota(private val context: Context, private val tar: File) : CustomRoutePro
                 .put("voice_instructions", true)
                 // Valhalla: alternatifler yalnız 2 noktalı rotalarda desteklenir.
                 .put("alternates", if (hedefler.size == 1) alternatif else 0)
+        }
+
+        /** OSRM yanıtında her rota için adımlar (bacaklar sırayla birleştirilir, Ferrostar'daki gibi). */
+        fun adimlar(osrmJson: String): List<List<Adim>> {
+            val rotalar = JSONObject(osrmJson).optJSONArray("routes") ?: return emptyList()
+            return (0 until rotalar.length()).map { i ->
+                val liste = ArrayList<Adim>()
+                val bacaklar = rotalar.getJSONObject(i).optJSONArray("legs") ?: JSONArray()
+                for (b in 0 until bacaklar.length()) {
+                    val adimlar = bacaklar.getJSONObject(b).optJSONArray("steps") ?: continue
+                    for (a in 0 until adimlar.length()) {
+                        val o = adimlar.getJSONObject(a)
+                        var motorway = false
+                        val kesisimler = o.optJSONArray("intersections")
+                        if (kesisimler != null) for (k in 0 until kesisimler.length()) {
+                            val c = kesisimler.getJSONObject(k).optJSONArray("classes") ?: continue
+                            for (j in 0 until c.length()) if (c.getString(j) == "motorway") motorway = true
+                        }
+                        liste += Adim(o.optString("name"), o.optString("ref"), o.optDouble("distance", 0.0), motorway)
+                    }
+                }
+                liste
+            }
         }
 
         /** OSRM yanıtında her rota için kesişimlerdeki yol sınıfları (toll, motorway, ferry, …). */

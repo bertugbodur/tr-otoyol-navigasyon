@@ -10,6 +10,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.maplibre.android.MapLibre
 
 class AnaEtkinlik : ComponentActivity() {
@@ -24,6 +27,15 @@ class AnaEtkinlik : ComponentActivity() {
         MapLibre.getInstance(this)
         if (BuildConfig.DEBUG) org.maplibre.android.log.Logger.setVerbosity(org.maplibre.android.log.Logger.VERBOSE)
         enableEdgeToEdge()
+        // Araç ekranı: sistem çubukları gizli (kaydırınca geçici görünür).
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+        // Tasarım rehberi §2 DOĞRULA: gerçek ekran boyutu ve yoğunluğu.
+        resources.displayMetrics.let { m ->
+            android.util.Log.i("otoyol", "ekran ${m.widthPixels}x${m.heightPixels} px, ${m.densityDpi} dpi, ${(m.widthPixels / m.density).toInt()}x${(m.heightPixels / m.density).toInt()} dp")
+        }
         setContent { Ekran(vm) }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             vm.konumuBaslat()

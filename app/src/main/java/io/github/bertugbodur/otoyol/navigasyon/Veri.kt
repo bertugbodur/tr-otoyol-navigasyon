@@ -19,6 +19,8 @@ class Veri(context: Context) {
     val rota = File(klasor, "valhalla_tiles.tar")
     /** Çevrimdışı arama dizini (SQLite FTS4) */
     val arama = File(klasor, "arama.sqlite")
+    /** Otoyol noktaları (sürümün geojson/ klasörü): kavşak, gişe, tesis, akaryakıt, şarj */
+    val noktaKlasoru: File = File(klasor, "noktalar").apply { mkdirs() }
 
     data class Durum(val ad: String, val dosya: File, val zorunlu: Boolean) {
         val varMi: Boolean get() = dosya.isFile && dosya.length() > 0
@@ -29,6 +31,7 @@ class Veri(context: Context) {
         Durum("Yollar ve binalar", altlik, zorunlu = false),
         Durum("Rota verisi", rota, zorunlu = false),
         Durum("Arama dizini", arama, zorunlu = false),
+        Durum("Otoyol noktaları", File(noktaKlasoru, "junctions.geojson"), zorunlu = false),
     )
 
     val haritaHazir: Boolean get() = otoyol.isFile

@@ -18,8 +18,11 @@ import com.stadiamaps.ferrostar.core.service.ForegroundServiceManager
 import com.stadiamaps.ferrostar.core.location.toUserLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import uniffi.ferrostar.CourseFiltering
 import uniffi.ferrostar.GeographicCoordinate
 import uniffi.ferrostar.NavigationControllerConfig
@@ -33,7 +36,7 @@ import uniffi.ferrostar.WaypointKind
 import uniffi.ferrostar.stepAdvanceDistanceEntryAndExit
 import uniffi.ferrostar.stepAdvanceDistanceToEndOfStep
 
-/** Uygulamanın akışı: boşta → arama → rota önizleme → seyir. */
+/** Uygulamanın akışı (tasarım rehberi §7): ana harita → rota önizleme → sürüş → ana harita. */
 sealed interface Asama {
     data object Bosta : Asama
     /** rotalar[0] Valhalla'nın önerdiği, gerisi alternatifler; secili kullanıcının seçtiği. */
@@ -44,11 +47,34 @@ sealed interface Asama {
         val hata: String? = null,
         val hesaplaniyor: Boolean = true,
         val sureMs: Long? = null,
+        /** Rotaların üstündeki noktalar (rotalar ile aynı sırada). */
+        val noktalar: List<List<RotaNoktasi>> = emptyList(),
+        /** Başlangıca en yakın ilçe adı. */
+        val baslangic: String? = null,
     ) : Asama {
         val sonuc: RotaSonuc? get() = rotalar.getOrNull(secili)
         val rota: Route? get() = sonuc?.rota
+        val rotaNoktalari: List<RotaNoktasi> get() = noktalar.getOrNull(secili).orEmpty()
     }
-    data class Seyirde(val hedef: Yer, val durum: NavigationState) : Asama
+    data class Seyirde(
+        val hedef: Yer,
+        val durum: NavigationState,
+        val toplamMetre: Double,
+        val noktalar: List<RotaNoktasi> = emptyList(),
+        val adimlar: List<Adim> = emptyList(),
+    ) : Asama
+}
+
+/** Son gidilenler (§6.7): yalnız bu cihazda saklanır. */
+data class Gecmis(val yer: Yer, val yol: String?, val metre: Double, val saniye: Double)
+
+/** Harita katman çipleri (§6.4) ve karşılık gelen stil katmanları (@otoyol/map KATMAN_GRUPLARI). */
+enum class Cip(val ad: String, val katman: String, val varsayilan: Boolean) {
+    AKARYAKIT("Akaryakıt", "otoyol-akaryakit", true),
+    SARJ("Şarj", "otoyol-sarj", false),
+    TESIS("Tesisler", "otoyol-tesis", true),
+    GISE("Gişeler", "otoyol-ucret", false),
+    KAVSAK("Kavşaklar", "otoyol-cikis", false),
 }
 
 class Seyir(app: Application) : AndroidViewModel(app) {
@@ -59,14 +85,32 @@ class Seyir(app: Application) : AndroidViewModel(app) {
     var sonuclar by mutableStateOf<List<Yer>>(emptyList()); private set
     var sorgu by mutableStateOf(""); private set
     var konum by mutableStateOf<Location?>(null); private set
-    var simulasyon by mutableStateOf(false)
-    var uc by mutableStateOf(true)
     var veriSurumu by mutableStateOf(0); private set
+    var noktalar by mutableStateOf(Noktalar(emptyList())); private set
 
     private val ayarlar = app.getSharedPreferences("ayarlar", android.content.Context.MODE_PRIVATE)
-    /** 3B binalar (ayar, kalıcı). Kapalıyken bina katmanı gizlenir; kamera eğimi (3D/2D düğmesi) ayrıdır. */
+
+    var simulasyon by mutableStateOf(ayarlar.getBoolean("simulasyon", false)); private set
+    fun simulasyonAyarla(acik: Boolean) { simulasyon = acik; ayarlar.edit().putBoolean("simulasyon", acik).apply() }
+
+    /** Kamera eğik (3B) mi. Ana harita 2B açılır (tasarım 1), sürüş 3B başlar (tasarım 3). */
+    var uc by mutableStateOf(false)
+
+    /** 3B binalar (ayar, kalıcı). Kamera eğiminden (2B/3B düğmesi) ayrıdır. */
     var binalar by mutableStateOf(ayarlar.getBoolean("binalar", true)); private set
     fun binalariAyarla(acik: Boolean) { binalar = acik; ayarlar.edit().putBoolean("binalar", acik).apply() }
+
+    var temaModu by mutableStateOf(runCatching { TemaModu.valueOf(ayarlar.getString("tema", "OTOMATIK")!!) }.getOrDefault(TemaModu.OTOMATIK)); private set
+    fun temaAyarla(m: TemaModu) { temaModu = m; ayarlar.edit().putString("tema", m.name).apply() }
+
+    var cipler by mutableStateOf(Cip.entries.filter { ayarlar.getBoolean("cip-${it.name}", it.varsayilan) }.toSet()); private set
+    fun cipDegistir(c: Cip) {
+        cipler = if (c in cipler) cipler - c else cipler + c
+        ayarlar.edit().putBoolean("cip-${c.name}", c in cipler).apply()
+    }
+
+    var sesAcik by mutableStateOf(ayarlar.getBoolean("ses", true)); private set
+    fun sesAyarla(acik: Boolean) { sesAcik = acik; ses.setMuted(!acik); ayarlar.edit().putBoolean("ses", acik).apply() }
 
     /** Rota tercihleri (kalıcı). Değişince açık önizleme yeniden hesaplanır. */
     var secenek by mutableStateOf(RotaSecenek(ayarlar.getBoolean("otoyoldanKacin", false), ayarlar.getBoolean("ucretlidenKacin", false))); private set
@@ -75,6 +119,11 @@ class Seyir(app: Application) : AndroidViewModel(app) {
         ayarlar.edit().putBoolean("otoyoldanKacin", yeni.otoyoldanKacin).putBoolean("ucretlidenKacin", yeni.ucretlidenKacin).apply()
         (asama as? Asama.Onizleme)?.let { sec(it.hedef) }
     }
+
+    var gecmis by mutableStateOf(gecmisOku()); private set
+
+    /** §6.1: sürüş modunda arama kilitli. */
+    val aramaKilitli: Boolean get() = AramaKilidi.kilitli(asama)
 
     fun rotaSec(i: Int) {
         val o = asama as? Asama.Onizleme ?: return
@@ -89,14 +138,15 @@ class Seyir(app: Application) : AndroidViewModel(app) {
     private var seyirIsi: Job? = null
     private var rotaIsi: Job? = null
 
-    init { veriYenile() }
+    init { ses.setMuted(!sesAcik); veriYenile() }
 
-    /** Veri dosyaları değişince (içe aktarma sonrası) arama ve rota motorlarını yeniden açar. */
+    /** Veri dosyaları değişince (içe aktarma sonrası) arama, rota ve nokta verisini yeniden açar. */
     fun veriYenile() {
         arama?.close(); arama = null
         rota?.close(); rota = null
         if (veri.arama.isFile) arama = runCatching { Arama(veri.arama) }.getOrNull()
         if (veri.rota.isFile) rota = Rota(getApplication(), veri.rota)
+        viewModelScope.launch { noktalar = withContext(Dispatchers.IO) { Noktalar.yukle(veri.noktaKlasoru) } }
         veriSurumu++
     }
 
@@ -109,17 +159,19 @@ class Seyir(app: Application) : AndroidViewModel(app) {
         val saglayici = AndroidLocationProvider(getApplication())
         konumIsi = viewModelScope.launch {
             runCatching { saglayici.lastLocation() }.getOrNull()?.let { konum = it }
-            runCatching { saglayici.locationUpdates(1000).collect { konum = it } }
+            // Sürüşte konum Ferrostar'dan (rotaya oturtulmuş) gelir.
+            runCatching { saglayici.locationUpdates(1000).collect { if (asama !is Asama.Seyirde) konum = it } }
         }
     }
 
     fun ara(metin: String) {
+        if (aramaKilitli) return
         sorgu = metin
         aramaIsi?.cancel()
         val a = arama ?: return
         if (metin.isBlank()) { sonuclar = emptyList(); return }
         aramaIsi = viewModelScope.launch {
-            kotlinx.coroutines.delay(150)
+            delay(150)
             val k = konum
             sonuclar = withContext(Dispatchers.IO) { runCatching { a.ara(metin, k?.longitude, k?.latitude) }.getOrDefault(emptyList()) }
         }
@@ -137,24 +189,35 @@ class Seyir(app: Application) : AndroidViewModel(app) {
         val istek = Asama.Onizleme(hedef)
         asama = istek
         rotaIsi?.cancel()
+        val n = noktalar
+        val a = arama
         rotaIsi = viewModelScope.launch {
             val t = System.nanoTime()
             val sonuc = withContext(Dispatchers.IO) { runCatching { r.hesapla(k.toUserLocation(), listOf(hedefNoktasi(hedef))) } }
             val ms = (System.nanoTime() - t) / 1_000_000
             if (asama !== istek) return@launch
-            asama = sonuc.fold(
-                onSuccess = { l -> if (l.isEmpty()) Asama.Onizleme(hedef, hata = "Rota bulunamadı", hesaplaniyor = false) else Asama.Onizleme(hedef, l, 0, null, false, ms) },
-                onFailure = { e -> Asama.Onizleme(hedef, hata = "Rota hesaplanamadı: ${e.message ?: e.javaClass.simpleName}", hesaplaniyor = false) },
-            )
+            val l = sonuc.getOrElse { e ->
+                asama = Asama.Onizleme(hedef, hata = "Rota hesaplanamadı: ${e.message ?: e.javaClass.simpleName}", hesaplaniyor = false)
+                return@launch
+            }
+            if (l.isEmpty()) { asama = Asama.Onizleme(hedef, hata = "Rota bulunamadı", hesaplaniyor = false); return@launch }
+            val rn = withContext(Dispatchers.Default) { l.map { n.rotaUzerinde(it.rota.geometry.map { c -> doubleArrayOf(c.lng, c.lat) }) } }
+            val bas = withContext(Dispatchers.IO) { runCatching { a?.enYakinYerlesim(k.longitude, k.latitude) }.getOrNull() }
+            if (asama !== istek) return@launch
+            asama = Asama.Onizleme(hedef, l, 0, null, false, ms, rn, bas)
         }
     }
 
-    fun iptal() { bitir(); asama = Asama.Bosta }
+    fun iptal() { bitir(); asama = Asama.Bosta; uc = false }
 
     fun baslat() {
         val o = asama as? Asama.Onizleme ?: return
-        val route = o.rota ?: return
+        val sonuc = o.sonuc ?: return
+        val route = sonuc.rota
         val r = rota ?: return
+        r.adimlariSec(sonuc.adimlar)
+        uc = true
+        gecmisEkle(Gecmis(o.hedef, anaYol(sonuc.adimlar), route.distance, route.steps.sumOf { it.duration }))
         val saglayici: NavigationLocationProviding = if (simulasyon) {
             SimulatedLocationProvider(viewModelScope, warpFactor = 2u).also { it.setRoute(route) }
         } else AndroidLocationProvider(getApplication())
@@ -162,16 +225,46 @@ class Seyir(app: Application) : AndroidViewModel(app) {
         core.spokenInstructionObserver = ses
         cekirdek = core
         core.startNavigation(route, YAPILANDIRMA)
+        var sonGeometri: List<GeographicCoordinate>? = null
+        var seyirNoktalari = o.rotaNoktalari
+        var toplam = route.distance
+        var varisIsi: Job? = null
+        var oncekiKonum: Location? = null
         seyirIsi = viewModelScope.launch {
             core.state.collect { d ->
-                asama = Asama.Seyirde(o.hedef, d)
+                // Yeniden rota: geometri değişince rota üstündeki noktalar yeniden bulunur.
+                if (d.routeGeometry.isNotEmpty() && sonGeometri != null && d.routeGeometry != sonGeometri) {
+                    val g = d.routeGeometry.map { c -> doubleArrayOf(c.lng, c.lat) }
+                    val n = noktalar
+                    seyirNoktalari = withContext(Dispatchers.Default) { n.rotaUzerinde(g) }
+                    toplam = Izdusum(g).toplam
+                }
+                if (d.routeGeometry.isNotEmpty()) sonGeometri = d.routeGeometry
+                asama = Asama.Seyirde(o.hedef, d, toplam, seyirNoktalari, r.sonAdimlar)
                 (d.tripState as? TripState.Navigating)?.userLocation?.let { u ->
+                    val once = oncekiKonum
                     konum = Location("seyir").apply {
                         latitude = u.coordinates.lat; longitude = u.coordinates.lng
                         u.courseOverGround?.let { bearing = it.degrees.toFloat() }
+                        u.speed?.let { speed = it.value.toFloat() }
+                        accuracy = u.horizontalAccuracy.toFloat()
+                        time = System.currentTimeMillis()
+                        elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                        // Hız gelmezse (sürüş benzetimi) iki konum arasından hesaplanır.
+                        if (!hasSpeed() && once != null) {
+                            val ayni = once.latitude == latitude && once.longitude == longitude
+                            val sn = (elapsedRealtimeNanos - once.elapsedRealtimeNanos) / 1e9
+                            if (ayni) { if (once.hasSpeed()) speed = once.speed }
+                            else if (sn > 0.2) speed = (once.distanceTo(this) / sn).toFloat()
+                        }
                     }
+                    konum?.let { y -> if (once == null || once.latitude != y.latitude || once.longitude != y.longitude) oncekiKonum = y }
                 }
-                if (d.tripState is TripState.Complete) ses.soyle("Varış noktasına ulaştınız")
+                if (d.tripState is TripState.Complete && varisIsi == null) {
+                    ses.soyle("Varış noktasına ulaştınız")
+                    // §7: hedefe varınca ana haritaya dönülür.
+                    varisIsi = launch { delay(8000); iptal() }
+                }
             }
         }
     }
@@ -183,12 +276,39 @@ class Seyir(app: Application) : AndroidViewModel(app) {
         if (asama is Asama.Seyirde) asama = Asama.Bosta
     }
 
+    private fun gecmisOku(): List<Gecmis> = runCatching {
+        val a = JSONArray(ayarlar.getString("gecmis", "[]"))
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            Gecmis(
+                Yer(o.getString("ad"), o.getString("tur"), o.getString("baglam"), o.getDouble("lon"), o.getDouble("lat")),
+                o.optString("yol").ifBlank { null }, o.getDouble("metre"), o.getDouble("saniye"),
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    private fun gecmisEkle(g: Gecmis) {
+        gecmis = (listOf(g) + gecmis.filterNot { it.yer.ad == g.yer.ad && it.yer.lat == g.yer.lat && it.yer.lon == g.yer.lon }).take(GECMIS_EN_COK)
+        val a = JSONArray()
+        gecmis.forEach { x ->
+            a.put(JSONObject().put("ad", x.yer.ad).put("tur", x.yer.tur).put("baglam", x.yer.baglam).put("lon", x.yer.lon).put("lat", x.yer.lat)
+                .put("yol", x.yol ?: "").put("metre", x.metre).put("saniye", x.saniye))
+        }
+        ayarlar.edit().putString("gecmis", a.toString()).apply()
+    }
+
     override fun onCleared() {
         bitir(); ses.kapat(); arama?.close(); rota?.close()
     }
 
     companion object {
+        private const val GECMIS_EN_COK = 5
+
         fun hedefNoktasi(y: Yer) = Waypoint(GeographicCoordinate(y.lat, y.lon), WaypointKind.BREAK, null)
+
+        /** Rotada en uzun gidilen otoyolun numarası (Son gidilenler: "O-4 üzerinden"). */
+        fun anaYol(adimlar: List<Adim>): String? =
+            adimlar.filter { it.otoyolNo != null }.groupBy { it.otoyolNo!! }.maxByOrNull { (_, l) -> l.sumOf { it.metre } }?.key
 
         val YAPILANDIRMA = NavigationControllerConfig(
             waypointAdvance = WaypointAdvanceMode.WaypointWithinRange(100.0),
@@ -200,6 +320,12 @@ class Seyir(app: Application) : AndroidViewModel(app) {
     }
 }
 
+/** §6.1 ve kabul kriteri: sürüş modunda arama kilitli. */
+object AramaKilidi {
+    fun kilitli(a: Asama): Boolean = a is Asama.Seyirde
+    const val MESAJ = "Sürüş sırasında arama kapalı"
+}
+
 /** Rota cihazda hesaplandığı için HTTP hiç kullanılmaz. */
 private object KullanilmayanHttp : HttpClientProvider {
     override suspend fun call(request: RouteRequest): IResponse = error("çevrimdışı: HTTP kullanılmaz")
@@ -207,7 +333,7 @@ private object KullanilmayanHttp : HttpClientProvider {
 
 /**
  * Ön plan hizmeti yok: multimedya ünitesinde uygulama sürüş boyunca ön planda ve ekran açık kalır.
- * (Arka planda seyir için Ferrostar'ın FerrostarForegroundServiceManager'ı eklenebilir.)
+ * (Arka planda seyir Faz 4'te.)
  */
 private object OnPlanHizmeti : ForegroundServiceManager {
     override fun startService(stopNavigation: () -> Unit) {}

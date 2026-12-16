@@ -36,6 +36,23 @@ class Arama(dosya: File) : AutoCloseable {
         return adaylar.sortedByDescending { it.puan }.take(adet).map { it.yer }
     }
 
+    /** Bir noktaya en yakın ilçe (yoksa il) adı: rota önizlemesinde başlangıç adı. */
+    fun enYakinYerlesim(lon: Double, lat: Double): String? {
+        for (turler in listOf("'kasaba'", "'sehir'")) {
+            val sql = "SELECT ad, lon, lat FROM yer WHERE tur IN ($turler) AND lon BETWEEN ? AND ? AND lat BETWEEN ? AND ?"
+            val d = 0.25
+            db.rawQuery(sql, arrayOf("${lon - d}", "${lon + d}", "${lat - d}", "${lat + d}")).use { c ->
+                var enIyi: String? = null; var enAz = Double.MAX_VALUE
+                while (c.moveToNext()) {
+                    val km = AramaKural.mesafeKm(lon, lat, c.getDouble(1), c.getDouble(2))
+                    if (km < enAz) { enAz = km; enIyi = c.getString(0) }
+                }
+                if (enIyi != null) return enIyi
+            }
+        }
+        return null
+    }
+
     override fun close() = db.close()
 
     companion object {

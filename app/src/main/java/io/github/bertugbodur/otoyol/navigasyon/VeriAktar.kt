@@ -7,7 +7,8 @@ import java.io.File
 
 /**
  * Bir klasördeki (USB bellek, SD kart, İndirilenler) veri dosyalarını uygulamanın veri klasörüne kopyalar.
- * Tanınan adlar: otoyol-*.pmtiles, altlik-*.pmtiles, arama-*.sqlite, valhalla_tiles*.tar
+ * Tanınan adlar: otoyol-*.pmtiles, altlik-*.pmtiles, arama-*.sqlite, valhalla_tiles*.tar ve
+ * sürümdeki geojson/ klasöründen nokta dosyaları (junctions, toll_points, services, fuel, charging).
  */
 object VeriAktar {
     fun hedef(veri: Veri, ad: String): File? {
@@ -17,6 +18,7 @@ object VeriAktar {
             a.startsWith("altlik") && a.endsWith(".pmtiles") -> veri.altlik
             a.startsWith("arama") && a.endsWith(".sqlite") -> veri.arama
             a.startsWith("valhalla") && a.endsWith(".tar") -> veri.rota
+            a in Noktalar.DOSYALAR -> File(veri.noktaKlasoru, a)
             else -> null
         }
     }
@@ -25,7 +27,9 @@ object VeriAktar {
     fun aktar(context: Context, klasor: Uri, veri: Veri, ilerleme: (String, Long, Long) -> Unit): Int {
         val kok = DocumentFile.fromTreeUri(context, klasor) ?: return 0
         var sayi = 0
-        for (d in kok.listFiles()) {
+        // Sürüm klasöründe nokta dosyaları geojson/ alt klasöründe durur.
+        val dosyalar = kok.listFiles().flatMap { if (it.isDirectory && it.name == "geojson") it.listFiles().toList() else listOf(it) }
+        for (d in dosyalar) {
             val ad = d.name ?: continue
             val hedef = hedef(veri, ad) ?: continue
             val gecici = File(hedef.parentFile, "${hedef.name}.gecici")

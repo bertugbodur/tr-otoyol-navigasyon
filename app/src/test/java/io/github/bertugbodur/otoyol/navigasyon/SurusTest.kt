@@ -1,0 +1,86 @@
+package io.github.bertugbodur.otoyol.navigasyon
+
+import com.stadiamaps.ferrostar.core.NavigationState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Sürüş modu kuralları: arama kilidi (§6.1, §11 kabul), Sıradaki, "Sonra" ve biçimler (§6.8). */
+class SurusTest {
+    private val yer = Yer("Örnek", "sehir", "", 31.6, 40.7)
+
+    @Test fun aramaYalnizSurusteKilitli() {
+        assertFalse(AramaKilidi.kilitli(Asama.Bosta))
+        assertFalse(AramaKilidi.kilitli(Asama.Onizleme(yer)))
+        assertTrue(AramaKilidi.kilitli(Asama.Seyirde(yer, NavigationState(), 1000.0)))
+        assertEquals("Sürüş sırasında arama kapalı", AramaKilidi.MESAJ)
+    }
+
+    private fun nokta(tur: NoktaTuru, ad: String?, numara: String? = null, metre: Double) =
+        RotaNoktasi(Nokta(tur, ad, numara, null, "O-4", "ileri", null, 0.0, 0.0), metre)
+
+    private val rota = listOf(
+        nokta(NoktaTuru.KAVSAK, "Bolu Batı", "K-22", metre = 10_000.0),
+        nokta(NoktaTuru.GISE, null, metre = 10_500.0),
+        nokta(NoktaTuru.KAVSAK, "Bolu Doğu", "K-23", metre = 29_200.0),
+        nokta(NoktaTuru.TESIS, "Örnek tesis", metre = 40_000.0),
+    )
+
+    @Test fun siradakilerGecilenleriAtlarUcTaneVerir() {
+        val s = Bicim.siradakiler(rota, gidilen = 8_600.0)
+        assertEquals(listOf("K-22 Bolu Batı", "Gişe", "K-23 Bolu Doğu"), s.map { it.first.etiket })
+        assertEquals(listOf("1,4 km", "1,9 km", "20,6 km"), s.map { Bicim.mesafe(it.second) })
+        assertEquals(listOf("Dinlenme tesisi"), Bicim.siradakiler(rota, gidilen = 30_000.0).map { it.first.etiket })
+    }
+
+    @Test fun sonraYalnizIkiKmIcinde() {
+        assertTrue(Bicim.sonraGoster(500.0))
+        assertTrue(Bicim.sonraGoster(2000.0))
+        assertFalse(Bicim.sonraGoster(2001.0))
+    }
+
+    @Test fun manevraKavsagiVeTalimat() {
+        val k = Bicim.manevraKavsagi(rota, 10_200.0)
+        assertEquals("K-22 Bolu Batı", k?.nokta?.etiket)
+        assertNull(Bicim.manevraKavsagi(rota, 15_000.0))
+        assertEquals("K-22 Bolu Batı · sağdaki çıkışı kullanın", Bicim.talimat("Sağdaki çıkışı kullanın.", "K-22 Bolu Batı"))
+        assertEquals("Sola dönün", Bicim.talimat("Sola dönün.", null))
+    }
+
+    @Test fun otoyolKmIkiYonKaydinaTakilmaz() {
+        // Gerçek veri: K-21 Abant iki yön kaydı (250 m arayla) ve K-22 Bolu Batı (O-4).
+        val n = Noktalar(listOf(
+            Nokta(NoktaTuru.KAVSAK, "Abant", "K-21", null, "O-4", "ileri", 230.69, 31.474399, 40.722064),
+            Nokta(NoktaTuru.KAVSAK, "Abant", "K-21", null, "O-4", "geri", 230.94, 31.477376, 40.721873),
+            Nokta(NoktaTuru.KAVSAK, "Bolu Batı", "K-22", null, "O-4", "ileri", 238.64, 31.559701, 40.741146),
+        ))
+        val km = n.otoyolKm("O-4", 31.517, 40.7316)!!
+        assertTrue("km $km", km in 233.5..235.8)
+    }
+
+    @Test fun mesafeBicimi() {
+        assertEquals("300 m", Bicim.mesafe(310.0))
+        assertEquals("950 m", Bicim.mesafe(960.0))
+        assertEquals("1,0 km", Bicim.mesafe(980.0))
+        assertEquals("1,4 km", Bicim.mesafe(1_420.0))
+        assertEquals("151 km", Bicim.mesafe(151_000.0))
+        assertEquals("14 km", Bicim.toplam(14_200.0))
+        assertEquals("1 sa 42 dk", Bicim.sure(102 * 60.0))
+        assertEquals("13 dk", Bicim.sure(13 * 60.0))
+    }
+
+    @Test
+    fun kavsakListesiAdsizVeTesisGirisleriniAlmaz() {
+        fun k(ad: String?, numara: String? = null, hedef: String? = null) =
+            Nokta(NoktaTuru.KAVSAK, ad, numara, hedef, "O-4", "ileri", 10.0, 29.0, 41.0)
+        assertFalse(Noktalar.kavsakMi(k(null)))
+        assertFalse(Noktalar.kavsakMi(k("KGM 14.Bölge Bakım Şefliği")))
+        assertFalse(Noktalar.kavsakMi(k("Çetin İşletmeleri Sapağı")))
+        assertFalse(Noktalar.kavsakMi(k(null, hedef = "Ömerli Servis Alanı")))
+        assertTrue(Noktalar.kavsakMi(k(null, hedef = "Ataşehir;Yenisahra")))
+        assertTrue(Noktalar.kavsakMi(k("Etiler")))
+        assertTrue(Noktalar.kavsakMi(k("Bolu Batı", numara = "K-22")))
+    }
+}
