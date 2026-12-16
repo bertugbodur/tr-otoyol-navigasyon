@@ -129,9 +129,10 @@ class HaritaDenetci(private val context: Context) {
         // Ülke/bölge görünümünde (kenar çizgisi yokken) yollar zeminden ayrılsın diye kenar rengiyle başlar.
         boya("altlik-yol", P.lineColor(Expression.interpolate(Expression.linear(), Expression.zoom(),
             Expression.stop(8.5, sinif(h.caddeKenar, h.sokakKenar)), Expression.stop(9.5, sinif(h.cadde, h.sokak)))))
-        // §6.4: yapım halindeki yollar her zaman görünür, kesikli çizgi (dizi kütüphane stilinde).
-        // Rengi il sınırından (aynı ton, kesikli) ayrılsın diye yer adı grisi.
-        boya("otoyol-yapim", P.lineColor(h.yazi), P.visibility(Property.VISIBLE))
+        // §6.4: yapım halindeki yollar her zaman görünür; §3.1 soluk, %60 opaklık, kesikli (2-2), otoyoldan ince.
+        boya("otoyol-yapim", P.lineColor(r.soluk.toArgb()), P.lineOpacity(0.6f), P.lineDasharray(arrayOf(2f, 2f)),
+            P.lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(4, 0.8f), Expression.stop(14, 3f))),
+            P.visibility(Property.VISIBLE))
         boya("otoyol-baglanti", P.lineColor(h.caddeKenar))
         // Otoyol: dolgu + kenar. Ülke görünümünde de kenar çizilsin diye kenar her zoom'da.
         s.getLayer("otoyol-kenar")?.let {
