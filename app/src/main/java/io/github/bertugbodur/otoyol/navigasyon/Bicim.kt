@@ -43,6 +43,9 @@ object Bicim {
         else -> "${(metre / 1000).roundToInt()} km"
     }
 
+    /** Yakında listesi: 50 m altı "Buradasın", üstü [mesafe]. */
+    fun yakinMesafe(metre: Double): String = if (metre < 50.0) "Buradasın" else mesafe(metre)
+
     /** Toplam / kalan mesafe ("151 km", "14 km"; 10 km altında 1 ondalık). */
     fun toplam(metre: Double): String = when {
         metre < 975 -> mesafe(metre)

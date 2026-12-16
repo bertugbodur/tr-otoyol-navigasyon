@@ -38,12 +38,13 @@ data class RotaNoktasi(val nokta: Nokta, val metre: Double)
 class Noktalar(val liste: List<Nokta>) {
 
     /** Ana harita "Yakında": akaryakıt, tesis, şarj ve kavşaktan her birinin en yakını (kuş uçuşu, km). */
+    /** Her türün en yakın noktası (en fazla YAKIN_KM), mesafeye göre sıralı. */
     fun yakinda(lon: Double, lat: Double): List<Pair<Nokta, Double>> =
         listOf(NoktaTuru.AKARYAKIT, NoktaTuru.TESIS, NoktaTuru.SARJ, NoktaTuru.KAVSAK).mapNotNull { t ->
             liste.asSequence().filter { it.tur == t }
                 .map { it to AramaKural.mesafeKm(lon, lat, it.lon, it.lat) }
                 .minByOrNull { it.second }
-        }.filter { it.second <= YAKIN_KM }
+        }.filter { it.second <= YAKIN_KM }.sortedBy { it.second }
 
     /**
      * Rotanın üstündeki noktalar, rotadaki sırasıyla. Otoyolun iki yönündeki kayıtlardan yalnız

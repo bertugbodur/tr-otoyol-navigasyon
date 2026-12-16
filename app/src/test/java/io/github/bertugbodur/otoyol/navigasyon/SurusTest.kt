@@ -83,4 +83,15 @@ class SurusTest {
         assertTrue(Noktalar.kavsakMi(k("Etiler")))
         assertTrue(Noktalar.kavsakMi(k("Bolu Batı", numara = "K-22")))
     }
+
+    @Test
+    fun yakindaMesafeyeGoreSiraliVeBuradasin() {
+        fun n(tur: NoktaTuru, ad: String, lon: Double) = Nokta(tur, ad, null, null, "O-4", "ileri", 10.0, lon, 40.0)
+        val l = Noktalar(listOf(
+            n(NoktaTuru.AKARYAKIT, "Akaryakıt", 30.020), n(NoktaTuru.TESIS, "Tesis", 30.005), n(NoktaTuru.KAVSAK, "K-1", 30.0001),
+        ))
+        assertEquals(listOf("K-1", "Tesis", "Akaryakıt"), l.yakinda(30.0, 40.0).map { it.first.ad })
+        assertEquals("Buradasın", Bicim.yakinMesafe(49.0))
+        assertEquals("50 m", Bicim.yakinMesafe(50.0))
+    }
 }

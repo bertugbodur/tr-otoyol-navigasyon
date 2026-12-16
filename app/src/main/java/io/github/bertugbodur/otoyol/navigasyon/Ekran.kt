@@ -255,7 +255,7 @@ private fun AnaBilgiKarti(vm: Seyir, paketler: () -> Unit) {
             when {
                 k == null -> Metin("Konum bekleniyor", Yazi.satirDeger, r.soluk)
                 yakin.isEmpty() -> Metin(if (n.liste.isEmpty()) "Otoyol noktaları yüklü değil" else "Yakında otoyol noktası yok", Yazi.satirDeger, r.soluk, satir = 2)
-                else -> yakin.forEach { (nokta, km) -> DegerSatiri(nokta.etiket, Bicim.mesafe(km * 1000)) }
+                else -> yakin.forEach { (nokta, km) -> DegerSatiri(nokta.etiket, Bicim.yakinMesafe(km * 1000)) }
             }
         }
         Spacer(Modifier.weight(1f))
@@ -482,6 +482,8 @@ private fun AramaKutusu(vm: Seyir, odak: FocusRequester) {
     val sekil = RoundedCornerShape(Olcu.koseKutu)
     Row(
         Modifier.size(Olcu.aramaGenislik, Olcu.aramaYukseklik).yuzenGolge(sekil, r).clip(sekil).background(r.kart)
+            // Koyu temada kart, haritadan yalnız gölgeyle ayrılmıyor: 1 dp `cip-kenar` kenarlık (rehber §6.4).
+            .then(if (r.koyu) Modifier.border(1.dp, r.cipKenar, sekil) else Modifier)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { runCatching { odak.requestFocus() } }
             .padding(start = 22.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -593,13 +595,13 @@ private fun BoxScope.OnizlemeHaritaUstu(vm: Seyir, a: Asama.Onizleme, denetci: H
                     }
                 }
             }
-            YuzenKart(Modifier.width(Olcu.darKart)) {
+            // 0 olan türler yazılmaz; hiçbiri yoksa kart da gösterilmez.
+            val say = a.rotaNoktalari.groupingBy { it.nokta.tur }.eachCount()
+            val satirlar = listOf(NoktaTuru.TESIS, NoktaTuru.AKARYAKIT, NoktaTuru.SARJ, NoktaTuru.GISE).filter { (say[it] ?: 0) > 0 }
+            if (satirlar.isNotEmpty()) YuzenKart(Modifier.width(Olcu.darKart)) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Metin("Rota üzerinde", Yazi.ikincilOrta, r.soluk)
-                    val say = a.rotaNoktalari.groupingBy { it.nokta.tur }.eachCount()
-                    listOf(NoktaTuru.TESIS, NoktaTuru.AKARYAKIT, NoktaTuru.SARJ, NoktaTuru.GISE).forEach { t ->
-                        DegerSatiri(t.genelAd, "${say[t] ?: 0}", Yazi.govde, Yazi.govdeSayi)
-                    }
+                    satirlar.forEach { t -> DegerSatiri(t.genelAd, "${say[t]}", Yazi.govde, Yazi.govdeSayi) }
                 }
             }
         }
