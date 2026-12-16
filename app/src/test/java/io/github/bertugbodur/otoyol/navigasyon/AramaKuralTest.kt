@@ -7,9 +7,9 @@ import org.junit.Test
 import java.io.File
 
 class AramaKuralTest {
-    /** Dizini üreten pipeline ile aynı örnekler (pipeline/test/arama-normallestir.json). */
+    /** Dizini üreten pipeline ile aynı örnekler (kütüphanenin pipeline/test/arama-normallestir.json dosyası; Gradle indirir). */
     private val ornekler: List<Pair<String, String>> by lazy {
-        val metin = File("../../../pipeline/test/arama-normallestir.json").readText()
+        val metin = File(System.getProperty("otoyol.kutuphane"), "arama-normallestir.json").readText()
         Regex("\\[\"([^\"]*)\",\\s*\"([^\"]*)\"\\]").findAll(metin).map { it.groupValues[1] to it.groupValues[2] }.toList()
     }
 

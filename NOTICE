@@ -1,0 +1,43 @@
+tr-otoyol-navigasyon
+Copyright (c) 2026 Bertuğ Bodur (est)
+Bu depodaki kod MIT lisanslıdır (LICENSE). / The code in this repository is MIT licensed (LICENSE).
+
+================================================================================
+Harita verisi / Map data
+================================================================================
+Uygulamanın gösterdiği ve kullandığı harita, rota ve arama verisi OpenStreetMap'ten türetilmiştir:
+© OpenStreetMap katkıcıları / © OpenStreetMap contributors
+Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+https://www.openstreetmap.org/copyright
+
+Veri dosyaları bu depoda değildir; turkiye-otoyol kütüphanesinin veri hattıyla üretilir
+(https://github.com/bertugbodur/turkiye-otoyol, LICENSE-DATA). Uygulama haritada atfı her zaman gösterir.
+
+================================================================================
+Üçüncü taraf yazılım / Third-party software
+================================================================================
+APK'ye giren bağımlılıklar (sürümler app/build.gradle.kts içinde):
+
+- MapLibre Native Android 13.8.0, maplibre-android-gestures: BSD-2-Clause
+  https://github.com/maplibre/maplibre-native
+- Valhalla 3.9.x (valhalla-mobile 0.6.6 içinde): MIT
+  https://github.com/valhalla/valhalla
+- valhalla-mobile 0.6.6, valhalla-models, valhalla-models-config: MIT
+  https://github.com/Rallista/valhalla-mobile
+- Ferrostar core 0.58.0: BSD-3-Clause
+  https://github.com/stadiamaps/ferrostar
+- osrm-openapi modelleri (Ferrostar üzerinden): BSD-3-Clause
+- Java Native Access (JNA) 5.18.1 (Ferrostar üzerinden): LGPL-2.1-or-later veya Apache-2.0;
+  bu proje Apache-2.0'ı seçer. https://github.com/java-native-access/jna
+- desugar_jdk_libs 2.1.5: GNU GPL v2 with the Classpath Exception
+  https://github.com/google/desugar_jdk_libs/blob/master/LICENSE
+- AndroidX, Jetpack Compose, Kotlin standard library, kotlinx-coroutines, OkHttp/Okio, Moshi,
+  MapLibre turf/geojson, Guava listenablefuture ve diğer Apache-2.0 kütüphaneleri: Apache License 2.0
+  https://www.apache.org/licenses/LICENSE-2.0
+
+Yazı tipleri / Fonts:
+- Inter (uygulama arayüzü, app/src/main/res/font): SIL Open Font License 1.1, licenses/Inter-OFL-1.1.txt
+- Noto Sans Regular/Medium harita glyph'leri (derlemede turkiye-otoyol'dan indirilir,
+  protomaps/basemaps-assets): SIL Open Font License 1.1, assets/fonts/OFL.txt
+
+Harita stili ve sprite'lar turkiye-otoyol kütüphanesinden gelir (MIT).

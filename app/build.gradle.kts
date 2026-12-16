@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -92,5 +93,56 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
 }
 
-// Harita stili, fontlar ve sprite'lar doğrudan kütüphaneden (@otoyol/map) gelir: tek kaynak.
-android.sourceSets["main"].assets.srcDir("../../../packages/map/assets")
+// ───── Kütüphane (github.com/bertugbodur/turkiye-otoyol) ─────
+// Harita stili, fontlar, sprite'lar (packages/map/assets) ve arama testinin örnekleri
+// (pipeline/test/arama-normallestir.json) kopyalanmaz: sabit bir commit'ten indirilir, SHA-256 ile doğrulanır,
+// build/otoyol-kutuphane altına konur. Yerel geliştirme: -PotoyolKutuphane=../turkiye-otoyol (doğrulama yapılmaz).
+// Kütüphane güncellenince KUTUPHANE_COMMIT ve KUTUPHANE_SHA256 birlikte değişir (README "Kütüphane sürümü").
+val KUTUPHANE_COMMIT = "0fe86be1b8b1d73fd4c5f6e604bfdbeaa33a1d2b"
+val KUTUPHANE_SHA256 = "2f7b93665edfe3fe709f40386bb73ebaf6a447bb36394d02c33bc017a1d7d6fd"
+val kutuphaneDizini = layout.buildDirectory.dir("otoyol-kutuphane").get().asFile
+val yerelKutuphane = (findProperty("otoyolKutuphane") as String?)?.let { rootProject.file(it) }
+
+/** Dosya adı + içerik özetlerinden tek özet (sıralı), sıkıştırma biçiminden bağımsız. */
+fun kutuphaneOzeti(kok: File): String {
+    val md = MessageDigest.getInstance("SHA-256")
+    fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+    kok.walkTopDown().filter { it.isFile }.map { it.relativeTo(kok).invariantSeparatorsPath to it }.sortedBy { it.first }
+        .forEach { (yol, f) -> md.update("$yol\u0000${hex(MessageDigest.getInstance("SHA-256").digest(f.readBytes()))}\n".toByteArray()) }
+    return hex(md.digest())
+}
+
+val kutuphaneyiAl by tasks.registering {
+    description = "Kütüphanenin harita varlıklarını ve arama örneklerini build/otoyol-kutuphane altına koyar."
+    inputs.property("commit", KUTUPHANE_COMMIT)
+    inputs.property("yerel", yerelKutuphane?.absolutePath ?: "")
+    inputs.property("dogrula", findProperty("otoyolKutuphaneDogrula") ?: "")
+    if (yerelKutuphane != null) {
+        inputs.dir(File(yerelKutuphane, "packages/map/assets"))
+        inputs.file(File(yerelKutuphane, "pipeline/test/arama-normallestir.json"))
+    }
+    outputs.dir(kutuphaneDizini)
+    doLast {
+        delete(kutuphaneDizini)
+        val kaynak: File
+        if (yerelKutuphane != null) {
+            kaynak = yerelKutuphane
+        } else {
+            val arsiv = File(temporaryDir, "kutuphane.tar.gz")
+            uri("https://codeload.github.com/bertugbodur/turkiye-otoyol/tar.gz/$KUTUPHANE_COMMIT").toURL().openStream()
+                .use { g -> arsiv.outputStream().use { g.copyTo(it) } }
+            val acik = File(temporaryDir, "acik").also { delete(it) }
+            copy { from(tarTree(resources.gzip(arsiv))); into(acik) }
+            kaynak = acik.listFiles()!!.single { it.isDirectory }
+        }
+        copy { from(File(kaynak, "packages/map/assets")); into(File(kutuphaneDizini, "assets")) }
+        copy { from(File(kaynak, "pipeline/test/arama-normallestir.json")); into(kutuphaneDizini) }
+        if (yerelKutuphane == null || findProperty("otoyolKutuphaneDogrula") == "true") {
+            val ozet = kutuphaneOzeti(kutuphaneDizini)
+            check(ozet == KUTUPHANE_SHA256) { "Kütüphane doğrulanamadı: SHA-256 $ozet, beklenen $KUTUPHANE_SHA256" }
+        }
+    }
+}
+android.sourceSets["main"].assets.srcDir(File(kutuphaneDizini, "assets"))
+tasks.named("preBuild") { dependsOn(kutuphaneyiAl) }
+tasks.withType<Test>().configureEach { dependsOn(kutuphaneyiAl); systemProperty("otoyol.kutuphane", kutuphaneDizini.absolutePath) }

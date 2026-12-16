@@ -1,7 +1,32 @@
+# Derleme çıktıları
 .gradle/
 build/
+captures/
+.idea/
 local.properties
 *.apk
 *.aab
-.idea/
-captures/
+
+# İmza (yükleme anahtarı repoya girmez; ~/.otoyol-imza)
+*.jks
+*.keystore
+*.p12
+imza.properties
+
+# Veri dosyaları (GitHub 100 MB üstünü reddeder; veriler kütüphanenin Release'inden gelir)
+*.pmtiles
+*.sqlite
+*.osm.pbf
+valhalla_tiles*
+*.tar
+*.tar.gz
+
+# Gizli bilgiler, kişisel klasörler, devir dosyaları
+.env
+.env.*
+*-DEVIR.md
+tasarim/
+karsilastirma/
+.claude/
+.DS_Store
+Thumbs.db
