@@ -1,6 +1,6 @@
 # Faz 3 — Rota (16 Aralık 2026)
 
-Kabul kriteri (OTOYOL-UYGULAMA-DEVIR §3): "Belirlenen 10 test rotası emülatörde hesaplanıyor; süreler kaydediliyor." **Geçti.**
+Kabul kriteri: "Belirlenen 10 test rotası emülatörde hesaplanıyor; süreler kaydediliyor." **Geçti.**
 
 ## 10 test rotası (emülatör, tam Türkiye verisi)
 
@@ -75,12 +75,12 @@ Not: `am instrument` atlanan testleri de "OK" sayıyor. Rapordaki sayılar atlan
 - Yalnız test için eklenen bağımlılık: `org.json:json:20250517` (Public Domain). JVM testlerinde Android'in org.json'u yalnız taslak olduğu için.
 - Emülatörde ilk harita çizimi ~15 s sürüyor (yazılımsal GPU, swiftshader). Gerçek cihazda Faz 6'da ölçülecek.
 
-## Bertuğ'a sorular
+## Açık sorular
 
 1. **Rota rengi otoyol rengiyle aynı** (#2f6fed). Haritada rota, otoyol çizgilerinden ayırt edilemiyor (`ekranlar/faz3-ucretliden-kacin.png`). Seçenekler:
    - rota için ayrı bir renk;
    - önizleme ve seyirde otoyol katmanını soluklaştırmak.
-   Tasarım kararı senin (§11).
+   Tasarım kararı gerektiriyor.
 2. **Dikey küçük ekranda** (360×640 dp) üç alternatifli kart haritanın çoğunu kaplıyor. Araç ekranında (yatay) sorun yok. Telefon dikey kullanımı hedefse kart düzeni tasarımda ele alınmalı.
 3. Önceki açık sorular sürüyor: 3B binalar varsayılanı, minSdk, klasör adı, dağıtım kanalı.
 

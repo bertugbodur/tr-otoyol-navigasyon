@@ -1,6 +1,6 @@
 # Faz 5 — Sürüş modu (16 Aralık 2026)
 
-Kabul kriteri (OTOYOL-UYGULAMA-DEVIR §3): "§6 kontrol listesi madde madde geçiyor." **Geçti.** İki eksik bulundu ve kapatıldı. Tasarım kararı gerektiren bir konu sorulara yazıldı (aşağıda).
+Kabul kriteri: "§6 kontrol listesi madde madde geçiyor." **Geçti.** İki eksik bulundu ve kapatıldı. Tasarım kararı gerektiren bir konu sorulara yazıldı (aşağıda).
 
 Ortam: `Otoyol_Test_API_35`, 1280×720 yatay, 160 dpi (1 px = 1 dp), salt okunur. Ayrıca 1024×600 denendi.
 
@@ -29,7 +29,7 @@ Kaynak: AOSP, Car UX Restrictions (source.android.com/docs/automotive/driver_dis
 - hareket: "Gear not in Park and speed isn't zero".
 
 Yani araçta sıfırdan büyük her hız hareket sayılıyor. Telefon vitesi bilemez, GPS hızı da dururken birkaç km/sa oynar. Bu yüzden kararlar şöyle (`HareketKilidi`, `Seyir.kt`):
-- **5 km/sa ve üstü kilitler.** Devirdeki 10 km/sa örneğinden daha temkinli.
+- **5 km/sa ve üstü kilitler.** 10 km/sa örneğinden daha temkinli.
 - **Kilit, hız 5 sn boyunca 5 km/sa altında kalınca açılır.** Kırmızı ışıkta yanıp sönmesin diye.
 - Hız bilinmiyorsa (GPS yok) durum değişmez.
 - Konumda hız yoksa (ağ konumu, test sağlayıcısı) hız iki konum arasından hesaplanır (`HizHesabi`). Önceden bu yalnız yönlendirmede yapılıyordu; artık her konuma uygulanıyor.
@@ -81,7 +81,7 @@ Bütün yazılar 4,5:1 üstünde. Otoyol yeşili koyu kart üstünde 3,54:1, ama
 
 ## Dikey ekran
 
-Devir Faz 5'te "yatay/dikey" diyor. Tasarım rehberi §2 ise "Yatay ekran zorunlu; dikey mod v0.1 kapsam dışı." diyor; rehber daha yeni ve tasarım senden geliyor, ona uyuldu. Uygulama `sensorLandscape`, telefon dik tutulsa da yatay kalıyor. Dikey düzen istenirse ayrı tasarım gerekir.
+Faz 5 kapsamında "yatay/dikey" geçiyor. Tasarım rehberi ise "Yatay ekran zorunlu; dikey mod v0.1 kapsam dışı." diyor; rehber daha yeni olduğu için ona uyuldu. Uygulama `sensorLandscape`, telefon dik tutulsa da yatay kalıyor. Dikey düzen istenirse ayrı tasarım gerekir.
 
 ## Testler
 
@@ -96,14 +96,14 @@ Devir Faz 5'te "yatay/dikey" diyor. Tasarım rehberi §2 ise "Yatay ekran zorunl
 2. Sürüşte Ayarlar açılabiliyor. Kısa bir liste ve §6.1'in "uzun liste" tanımına girmiyor; kilitlenmedi.
 3. Sürüşte kilitli "Ara" menü öğesinin etiketi alt öğede, TalkBack yine "Ara" okuyor.
 
-## Bertuğ'a sorular
+## Açık sorular
 
 1. **1024×600'de sol karttaki iki kutunun adı kesiliyor:** "Sesli re…", "Rotayı b…" (`faz5-1024x600-surus.png`). Kutular 109 dp'ye iniyor; rehber §2 yazı küçültmeye izin vermiyor. Seçenekler:
    - dar ekranda iki kutuyu alt alta koymak;
    - dar ekranda kısa ad ("Ses", "Bitir");
    - olduğu gibi bırakmak (ikonlar anlamı taşıyor).
    Değişiklik yapılmadı.
-2. **Hareket kilidi eşiği** 5 km/sa, 5 sn durunca açılıyor. Devirdeki örnek 10 km/sa idi; daha temkinli olan seçildi. Değiştirmek istersen tek sabit.
+2. **Hareket kilidi eşiği** 5 km/sa, 5 sn durunca açılıyor. Örnek değer 10 km/sa idi; daha temkinli olan seçildi. Değiştirmek tek sabit.
 3. Faz 4'ten açık: hız birimi "km/s" mi "km/sa" mı.
 
 Ekranlar: `ekranlar/faz5-*.png`.

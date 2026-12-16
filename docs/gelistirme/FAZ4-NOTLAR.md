@@ -1,6 +1,6 @@
 # Faz 4 — Yönlendirme ve ses (16 Aralık 2026)
 
-Kabul kriteri (OTOYOL-UYGULAMA-DEVIR §3): "Simüle sürüşte (GPX) 3 test rotası baştan sona sorunsuz; rotadan sapma testinde yeniden rota < 5 sn." **Geçti** (son APK ile; ayrıntılar aşağıda).
+Kabul kriteri: "Simüle sürüşte (GPX) 3 test rotası baştan sona sorunsuz; rotadan sapma testinde yeniden rota < 5 sn." **Geçti** (son APK ile; ayrıntılar aşağıda).
 
 ## Simüle sürüş sonuçları (son APK)
 
@@ -104,9 +104,9 @@ python surus-testi/gpx.py betik surus-testi/2-otoyol.gpx > 2-otoyol.sh
    - Emülatöre özgü olduğu düşünülüyor; **gerçek cihazda Faz 6'da denetlenmeli**. Tekrarlarsa 3B binalar yakın yakınlıkta sınırlanabilir; bu tasarım kararı olduğu için önce sorulur.
 3. Emülatörde "İnonü / İnönü" gibi yazım farkları OSM verisinden geliyor, uygulamadan değil.
 
-## Bertuğ'a sorular
+## Açık sorular
 
-1. **Hız birimi "km/s"**: tasarım rehberinde böyle. Türkçede "km/s" çoğunlukla "kilometre/saniye" diye okunur, "km/sa" ya da "km/h" daha açık. Değiştirelim mi? Değişiklik yapılmadı.
+1. **Hız birimi "km/s"**: tasarım rehberinde böyle. Türkçede "km/s" çoğunlukla "kilometre/saniye" diye okunur, "km/sa" ya da "km/h" daha açık. Değişiklik yapılmadı.
 2. Önceki fazlardan yanıt bekleyen sorular sürüyor (FAZ3-NOTLAR).
 
 Ekranlar: `ekranlar/faz4-*.png`.

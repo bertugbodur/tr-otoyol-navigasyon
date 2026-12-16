@@ -1,7 +1,7 @@
 # Faz 8: Yayın hazırlığı
 
-Tarih: 17 Aralık 2026. **Yayın yapılmadı**; push, Play yüklemesi ve GitHub Release Bertuğ'un onayını bekliyor.
-Kabul kriteri (devir §3): dosyalar hazır. Aşağıdaki dosyalar `dist/release/navigasyon/` altında (git dışı).
+Tarih: 17 Aralık 2026. **Yayın yapılmadı**; Play yüklemesi ve GitHub Release ayrı onay bekliyor.
+Kabul kriteri: dosyalar hazır. Aşağıdaki dosyalar `dist/release/navigasyon/` altında (git dışı).
 
 ## Derleme
 
@@ -29,7 +29,7 @@ cd apps/navigasyon
 ## Gizlilik sertleştirmesi
 
 MapLibre ve Ferrostar manifeste `INTERNET` ve `ACCESS_WIFI_STATE` ekliyordu. İkisi de `tools:node="remove"` ile
-kaldırıldı. Uygulama artık teknik olarak ağa çıkamaz (devir §0: konum cihazdan çıkmaz). Harita, arama, rota ve ses
+kaldırıldı. Uygulama artık teknik olarak ağa çıkamaz (ilke: konum cihazdan çıkmaz). Harita, arama, rota ve ses
 izin olmadan test edildi (FAZ6-NOTLAR).
 
 ## Mağaza dosyaları (`magaza/`)
@@ -40,14 +40,14 @@ izin olmadan test edildi (FAZ6-NOTLAR).
 - `play-beyanlari.md`: veri güvenliği yanıtları, ön plan hizmeti beyanı, izinler, boyut, içerik derecelendirmesi.
   DOĞRULA maddeleri resmi Play yardım sayfalarından yapıldı (bağlantılar dosyada).
 
-## Yayından önce Bertuğ'un yapması gerekenler
+## Yayından önce yapılması gerekenler
 
 1. Yayın onayı; Play geliştirici hesabı (tek seferlik kayıt ücreti var, "sıfır maliyet" kuralıyla çakışıyor:
-   **karar Bertuğ'un**). Ücretsiz yol: APK'ler GitHub Releases'ta yan yükleme için.
+   **karar açık**). Ücretsiz yol: APK'ler GitHub Releases'ta yan yükleme için.
 2. Harita paketlerinin teslim yöntemi (Faz 1 önerisi: GitHub Releases).
-3. Uygulama simgesi 512×512 ve öne çıkan grafik 1024×500 (tasarım, §14).
+3. Uygulama simgesi 512×512 ve öne çıkan grafik 1024×500 (tasarımdan gelecek).
 4. Ön plan hizmeti beyanı için kısa ekran kaydı.
 
 ## Faz 7 (Android Auto)
 
-Yapılmadı. Devir §3'e göre isteğe bağlı ve "ancak Bertuğ onaylarsa" yapılıyor.
+Yapılmadı. İsteğe bağlı bir faz; ayrı onayla yapılır.

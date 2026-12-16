@@ -1,7 +1,7 @@
 # Faz 6: Test ve dayanıklılık
 
 Tarih: 17 Aralık 2026. Emülatör: `Otoyol_Test_API_35` (Android 15, x86_64, 1280×720, salt okunur başlatıldı).
-Kabul kriteri (devir §3): test raporu ve bilinen hatalar listesi. İkisi de aşağıda.
+Kabul kriteri: test raporu ve bilinen hatalar listesi. İkisi de aşağıda.
 
 ## Birim testleri (JVM)
 

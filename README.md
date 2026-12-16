@@ -70,9 +70,9 @@ Ses için cihazda Türkçe TTS sesi kurulu olmalı (Ayarlar → Metin okuma → 
 
 ## Belgeler
 
-- Faz raporları: [FAZ0-ENVANTER](FAZ0-ENVANTER.md) · [FAZ1](FAZ1-NOTLAR.md) · [FAZ2](FAZ2-NOTLAR.md) ·
-  [FAZ3](FAZ3-NOTLAR.md) · [FAZ4](FAZ4-NOTLAR.md) · [FAZ5](FAZ5-NOTLAR.md) · [FAZ6](FAZ6-NOTLAR.md) ·
-  [FAZ8](FAZ8-NOTLAR.md). Faz 0–2 notlarındaki yollar uygulamanın eski, ortak depodaki yerini anlatır.
+- Geliştirme notları ([docs/gelistirme/](docs/gelistirme/)): [FAZ0-ENVANTER](docs/gelistirme/FAZ0-ENVANTER.md) · [FAZ1](docs/gelistirme/FAZ1-NOTLAR.md) ·
+  [FAZ2](docs/gelistirme/FAZ2-NOTLAR.md) · [FAZ3](docs/gelistirme/FAZ3-NOTLAR.md) · [FAZ4](docs/gelistirme/FAZ4-NOTLAR.md) · [FAZ5](docs/gelistirme/FAZ5-NOTLAR.md) ·
+  [FAZ6](docs/gelistirme/FAZ6-NOTLAR.md) · [FAZ8](docs/gelistirme/FAZ8-NOTLAR.md). Faz 0–2 notlarındaki yollar uygulamanın eski, ortak depodaki yerini anlatır.
 - Simüle sürüş izleri: [surus-testi/](surus-testi/)
 - Mağaza metinleri ve gizlilik politikası (yayımlanmadı): [magaza/](magaza/)
 

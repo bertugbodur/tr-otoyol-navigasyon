@@ -1,10 +1,10 @@
 # Faz 2 — Harita ve arama (16 Aralık 2026)
 
-Kabul kriteri (OTOYOL-UYGULAMA-DEVIR §3): "Emülatörde arama testleri geçiyor (İSTANBUL / ISTANBUL / istanbul aynı sonucu verir)." **Geçti.**
+Kabul kriteri: "Emülatörde arama testleri geçiyor (İSTANBUL / ISTANBUL / istanbul aynı sonucu verir)." **Geçti.**
 
 ## Arama
 
-### Katlama kuralı (OTOYOL-DEVIR §5.1)
+### Katlama kuralı (kütüphaneyle aynı)
 
 - §5.1'in istediği sıra korunuyor: önce `tr-TR` küçük harf (İ → i, I → ı), sonra ı → i.
 - Uygulama ayrıca ş/ç/ğ/ö/ü ve â/î/û/é'yi de katlar. Bu, kütüphanedeki `aksanKatla: true` seçeneğinin karşılığı. Gerekçe: araç ekranlarının çoğunda Türkçe klavye yok; "sile" yazan "Şile"yi bulmalı.
@@ -62,9 +62,9 @@ Yalnız test için (APK'ya girmez): `androidx.test.ext:junit` 1.3.0 ve `androidx
 - Kütüphanenin tam test takımı (`npm run ci`): ilk çalıştırmada `tile.test.ts` içindeki bir test başarısız oldu. Tek başına ve tekrar çalıştırmada 162/162 geçti; o sırada emülatör çalışıyordu. Sebep kesinleşmedi; yük altında zaman aşımı olabilir. Faz 6'da (dayanıklılık) bakılacak. Tip denetimi ve lisans denetimi (232 paket) geçti.
 - Test sırasında yanlış bir dokunuş emülatördeki başka bir uygulamayı açtı ve o uygulama yanıt vermedi. Yalnızca o açılışı geri almak için durduruldu; başka bir şeyine dokunulmadı.
 
-## Açık sorular (Bertuğ)
+## Açık sorular
 
-- 3B binalar varsayılanı: devir dosyası "kapalı" öneriyor (§10), şu an **açık**. Tek satırla değişir.
+- 3B binalar varsayılanı: "kapalı" da değerlendirildi, şu an **açık**. Tek satırla değişir.
 - Daha önceki açık sorular sürüyor: minSdk 29 / 26, klasör adı `apps/navigasyon` / `apps/android`, dağıtım kanalı, 3848 km ölçütü, kütüphane Faz 6 onayı.
 
 ## Sonraki fazlara kalanlar

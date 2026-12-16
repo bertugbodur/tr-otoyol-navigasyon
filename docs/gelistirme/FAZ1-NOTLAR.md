@@ -25,7 +25,7 @@ Kaynaklar 16 Aralık 2026'da okundu.
 | Cloudflare R2 | 10 GB depolama, çıkış trafiği ücretsiz | **Kart zorunlu.** Hesaba R2 eklerken kart formu atlanamıyor; sabit harcama sınırı yok. Kaynak resmi doküman değil, Cloudflare Community | §5 kuralı gereği **elendi** |
 | Kullanıcı kendisi üretir | — | Ücretsiz | Docker betiği dokümante edilir. Ek seçenek olarak sunulur |
 
-**Ön öneri:** ölçümden sonra kesinleşecek, karar Bertuğ'un.
+**Ön öneri:** ölçümden sonra kesinleşecek, karar açık.
 - Birincil kaynak GitHub Releases olsun (tarihli dosyalar, `latest.json`). Uygulama içinde indirme ekranı eklenir; klasörden içe aktarma kalır.
 - Play'de yayın kararı verilirse aynı paketler Play Asset Delivery'nin fast-follow/on-demand paketleri olarak da eklenebilir.
 
@@ -77,7 +77,7 @@ Ekranlar: `ekranlar/faz1-rota-onizleme.png`, `ekranlar/faz1-seyir.png`.
 
 - Her dosya GitHub Releases'ın 2 GiB dosya sınırının altında. Rota tar'ı tek bir Play Asset Delivery paketine (1,5 GB) de sığıyor.
 - APK içine gömme bu boyutta mümkün değil.
-- **Öneri (karar Bertuğ'un):** GitHub Releases birincil kaynak; uygulama içi indirme ekranı ve klasörden içe aktarma. Play seçilirse aynı dosyalar fast-follow/on-demand paket olarak eklenebilir.
+- **Öneri (karar açık):** GitHub Releases birincil kaynak; uygulama içi indirme ekranı ve klasörden içe aktarma. Play seçilirse aynı dosyalar fast-follow/on-demand paket olarak eklenebilir.
 
 ### Yapılamayanlar
 
