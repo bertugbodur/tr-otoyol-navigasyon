@@ -405,11 +405,10 @@ private fun rememberHarita(vm: Seyir, dolgu: IntArray): HaritaDenetci {
         }
     }
     LaunchedEffect(r, hazir) { if (hazir > 0) denetci.temaUygula(r) }
-    LaunchedEffect(vm.binalar, hazir) { denetci.binalar(vm.binalar) }
-    // Önizlemede çip katmanları yerine yalnız rotanın üstündeki noktalar (tasarım 2).
+    // Önizlemede bütün noktalar yerine yalnız rotanın üstündeki noktalar (tasarım 2).
     val onizlemeNoktalari = (vm.asama as? Asama.Onizleme)?.rotaNoktalari
-    LaunchedEffect(vm.cipler, onizlemeNoktalari, hazir) {
-        denetci.cipler(if (onizlemeNoktalari != null) emptySet() else vm.cipler)
+    LaunchedEffect(onizlemeNoktalari, hazir) {
+        denetci.noktalarGoster(onizlemeNoktalari == null)
         denetci.rotaNoktalari(onizlemeNoktalari)
     }
     AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
@@ -443,7 +442,7 @@ private fun rememberHarita(vm: Seyir, dolgu: IntArray): HaritaDenetci {
     return denetci
 }
 
-/** Ana harita üstü (§6.4): arama, çipler, konum + 2B/3B, yakınlaştırma, Son gidilenler. */
+/** Ana harita üstü (§6.4): arama, konum + 2B/3B, yakınlaştırma, Son gidilenler. Katman çipi yok. */
 @Composable
 private fun BoxScope.AnaHaritaUstu(vm: Seyir, denetci: HaritaDenetci, aramaAcik: Boolean, aramaAc: (Boolean) -> Unit) {
     val odak = remember { FocusRequester() }
@@ -452,9 +451,6 @@ private fun BoxScope.AnaHaritaUstu(vm: Seyir, denetci: HaritaDenetci, aramaAcik:
     Column(Modifier.align(Alignment.TopStart).padding(Olcu.haritaKenar), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AramaKutusu(vm, odak)
         if (sonucVar) AramaSonuclari(vm) { aramaAc(false) }
-        else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Cip.entries.forEach { c -> Cip(c.ad, c in vm.cipler) { vm.cipDegistir(c) } }
-        }
     }
     HaritaDugmeleri(vm, denetci, Modifier.align(Alignment.TopEnd))
     YakinlastirmaKarti(Modifier.align(Alignment.TopEnd).padding(top = 200.dp, end = Olcu.haritaKenar), arti = { denetci.yakinlastir(1.0) }, eksi = { denetci.yakinlastir(-1.0) })
@@ -823,9 +819,6 @@ private fun AyarlarSayfasi(vm: Seyir) {
         AyarSatiri("Otoyoldan kaçın", null, vm.secenek.otoyoldanKacin) { vm.secenekAyarla(vm.secenek.copy(otoyoldanKacin = !vm.secenek.otoyoldanKacin)) }
         AyarSatiri("Ücretli yoldan kaçın", null, vm.secenek.ucretlidenKacin) { vm.secenekAyarla(vm.secenek.copy(ucretlidenKacin = !vm.secenek.ucretlidenKacin)) }
         AyarSatiri("Sürüş benzetimi", "GPS olmadan rotayı dener.", vm.simulasyon) { vm.simulasyonAyarla(!vm.simulasyon) }
-        Ayirici(Modifier.padding(vertical = 6.dp))
-        Metin("Harita", Yazi.ikincilOrta, r.soluk)
-        AyarSatiri("3B binalar", "Yükseklikler çoğunlukla kat sayısından tahmin edilir.", vm.binalar) { vm.binalariAyarla(!vm.binalar) }
         Ayirici(Modifier.padding(vertical = 6.dp))
         Metin("Lisanslar", Yazi.ikincilOrta, r.soluk)
         Metin("Harita verisi © OpenStreetMap katkıcıları, ODbL 1.0.\nInter yazı tipi © The Inter Project Authors, SIL Open Font License 1.1.\nUygulama MIT lisanslıdır.", Yazi.ikincil, r.soluk, satir = 4)

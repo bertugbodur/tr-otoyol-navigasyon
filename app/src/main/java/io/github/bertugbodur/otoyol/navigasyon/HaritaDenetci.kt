@@ -129,7 +129,9 @@ class HaritaDenetci(private val context: Context) {
         // Ülke/bölge görünümünde (kenar çizgisi yokken) yollar zeminden ayrılsın diye kenar rengiyle başlar.
         boya("altlik-yol", P.lineColor(Expression.interpolate(Expression.linear(), Expression.zoom(),
             Expression.stop(8.5, sinif(h.caddeKenar, h.sokakKenar)), Expression.stop(9.5, sinif(h.cadde, h.sokak)))))
-        boya("otoyol-yapim", P.lineColor(h.sinir))
+        // §6.4: yapım halindeki yollar her zaman görünür, kesikli çizgi (dizi kütüphane stilinde).
+        // Rengi il sınırından (aynı ton, kesikli) ayrılsın diye yer adı grisi.
+        boya("otoyol-yapim", P.lineColor(h.yazi), P.visibility(Property.VISIBLE))
         boya("otoyol-baglanti", P.lineColor(h.caddeKenar))
         // Otoyol: dolgu + kenar. Ülke görünümünde de kenar çizilsin diye kenar her zoom'da.
         s.getLayer("otoyol-kenar")?.let {
@@ -161,7 +163,7 @@ class HaritaDenetci(private val context: Context) {
         val gise = gise(r)
         s.addImage(img("gise"), gise); s.addImage(img("serbest_gecis"), gise)
         s.addImage(img("cikis"), kavsak(r))
-        for (id in Cip.entries.map { it.katman }) {
+        for (id in NOKTA_KATMANLARI) {
             boya(id, P.iconImage(Expression.concat(Expression.literal(ONEK), Expression.get("tur"))), P.iconSize(1f))
         }
         s.addImage(IMG_HEDEF, hedefIgne(r))
@@ -170,10 +172,10 @@ class HaritaDenetci(private val context: Context) {
         s.addImage(IMG_BOS, createBitmap(1, 1))
     }
 
-    /** §6.4 katman çipleri: kapalı çipin katmanı gizlenir. */
-    fun cipler(acik: Set<Cip>) {
+    /** Nokta katmanları (§6.4: katman çipi yok, her zaman görünür). Yalnız rota önizlemesinde gizlenir. */
+    fun noktalarGoster(gorunur: Boolean) {
         val s = stil ?: return
-        Cip.entries.forEach { c -> s.getLayer(c.katman)?.setProperties(P.visibility(if (c in acik) Property.VISIBLE else Property.NONE)) }
+        NOKTA_KATMANLARI.forEach { s.getLayer(it)?.setProperties(P.visibility(if (gorunur) Property.VISIBLE else Property.NONE)) }
     }
 
     /** Rota üstündeki noktaları çiz (önizleme); null ise temizle. Kavşaklar çizilmez (listede). */
@@ -189,10 +191,6 @@ class HaritaDenetci(private val context: Context) {
         (s.getSource(NOKTALAR) as? GeoJsonSource)?.setGeoJson(FeatureCollection.fromFeatures(f))
     }
 
-    /** 3B bina katmanını (altlik-bina) göster / gizle. Altlık yoksa katman da yoktur. */
-    fun binalar(acik: Boolean) {
-        stil?.getLayer(BINA)?.setProperties(P.visibility(if (acik) Property.VISIBLE else Property.NONE))
-    }
 
     fun ayril() { harita = null; stil = null }
 
@@ -350,6 +348,8 @@ class HaritaDenetci(private val context: Context) {
     }
 
     companion object {
+        /** @otoyol/map nokta katmanları: akaryakıt, şarj, tesis, gişe, kavşak. */
+        private val NOKTA_KATMANLARI = listOf("otoyol-akaryakit", "otoyol-sarj", "otoyol-tesis", "otoyol-ucret", "otoyol-cikis")
         /**
          * Bir eksende sığdırma dolgusu (piksel): panel dolgusu + 48 dp kenar payı.
          * Panel büyükse kalan alan en az 80 dp olacak şekilde küçültülür;

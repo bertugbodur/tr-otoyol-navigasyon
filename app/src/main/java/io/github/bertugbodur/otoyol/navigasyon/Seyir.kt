@@ -68,14 +68,6 @@ sealed interface Asama {
 /** Son gidilenler (§6.7): yalnız bu cihazda saklanır. */
 data class Gecmis(val yer: Yer, val yol: String?, val metre: Double, val saniye: Double)
 
-/** Harita katman çipleri (§6.4) ve karşılık gelen stil katmanları (@otoyol/map KATMAN_GRUPLARI). */
-enum class Cip(val ad: String, val katman: String, val varsayilan: Boolean) {
-    AKARYAKIT("Akaryakıt", "otoyol-akaryakit", true),
-    SARJ("Şarj", "otoyol-sarj", false),
-    TESIS("Tesisler", "otoyol-tesis", true),
-    GISE("Gişeler", "otoyol-ucret", false),
-    KAVSAK("Kavşaklar", "otoyol-cikis", false),
-}
 
 class Seyir(app: Application) : AndroidViewModel(app) {
     val veri = Veri(app)
@@ -96,18 +88,10 @@ class Seyir(app: Application) : AndroidViewModel(app) {
     /** Kamera eğik (3B) mi. Ana harita 2B açılır (tasarım 1), sürüş 3B başlar (tasarım 3). */
     var uc by mutableStateOf(false)
 
-    /** 3B binalar (ayar, kalıcı). Kamera eğiminden (2B/3B düğmesi) ayrıdır. */
-    var binalar by mutableStateOf(ayarlar.getBoolean("binalar", true)); private set
-    fun binalariAyarla(acik: Boolean) { binalar = acik; ayarlar.edit().putBoolean("binalar", acik).apply() }
 
     var temaModu by mutableStateOf(runCatching { TemaModu.valueOf(ayarlar.getString("tema", "OTOMATIK")!!) }.getOrDefault(TemaModu.OTOMATIK)); private set
     fun temaAyarla(m: TemaModu) { temaModu = m; ayarlar.edit().putString("tema", m.name).apply() }
 
-    var cipler by mutableStateOf(Cip.entries.filter { ayarlar.getBoolean("cip-${it.name}", it.varsayilan) }.toSet()); private set
-    fun cipDegistir(c: Cip) {
-        cipler = if (c in cipler) cipler - c else cipler + c
-        ayarlar.edit().putBoolean("cip-${c.name}", c in cipler).apply()
-    }
 
     var sesAcik by mutableStateOf(ayarlar.getBoolean("ses", true)); private set
     fun sesAyarla(acik: Boolean) { sesAcik = acik; ses.setMuted(!acik); ayarlar.edit().putBoolean("ses", acik).apply() }
