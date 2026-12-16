@@ -96,10 +96,11 @@ fun Ekran(vm: Seyir) {
         var kavsakAcik by remember { mutableStateOf(false) }
         val context = LocalContext.current
         val a = vm.asama
-        if (a is Asama.Seyirde && aramaAcik) aramaAcik = false
+        // §6.1: kilit (sürüş ya da hareket) gelince açık arama ve kavşak listesi kapanır.
+        LaunchedEffect(vm.aramaKilitli) { if (vm.aramaKilitli) { aramaAcik = false; kavsakAcik = false; vm.aramayiTemizle() } }
         if (a !is Asama.Seyirde && bitirSor) bitirSor = false
         if (a !is Asama.Onizleme && kavsakAcik) kavsakAcik = false
-        val kilitBildir = { Toast.makeText(context, AramaKilidi.MESAJ, Toast.LENGTH_SHORT).show() }
+        val kilitBildir = { Toast.makeText(context, vm.kilitMesaji, Toast.LENGTH_SHORT).show() }
 
         BoxWithConstraints(Modifier.fillMaxSize().background(r.zemin)) {
             val bilgiGenislik = if (maxWidth >= 1200.dp) Olcu.bilgiKarti else Olcu.bilgiKartiDar
@@ -118,7 +119,7 @@ fun Ekran(vm: Seyir) {
                     when (o) {
                         MenuOge.HARITA -> { sayfa = Sayfa.HARITA; aramaAcik = false }
                         MenuOge.ARA -> { sayfa = Sayfa.HARITA; if (a is Asama.Onizleme) vm.iptal(); aramaAcik = true }
-                        MenuOge.ROTA -> { sayfa = Sayfa.HARITA; if (vm.asama is Asama.Bosta) aramaAcik = true }
+                        MenuOge.ROTA -> { sayfa = Sayfa.HARITA; if (vm.asama is Asama.Bosta) { if (vm.aramaKilitli) kilitBildir() else aramaAcik = true } }
                         MenuOge.PAKET -> sayfa = Sayfa.PAKETLER
                         MenuOge.AYARLAR -> sayfa = Sayfa.AYARLAR
                     }
@@ -131,7 +132,9 @@ fun Ekran(vm: Seyir) {
                                 BuyukKart(Modifier.width(bilgiGenislik).fillMaxHeight()) {
                                     when (a) {
                                         is Asama.Bosta -> AnaBilgiKarti(vm) { sayfa = Sayfa.PAKETLER }
-                                        is Asama.Onizleme -> OnizlemeBilgiKarti(vm, a) { kavsakAcik = !kavsakAcik }
+                                        is Asama.Onizleme -> OnizlemeBilgiKarti(vm, a) {
+                                            if (vm.aramaKilitli) Toast.makeText(context, AramaKilidi.MESAJ_LISTE, Toast.LENGTH_SHORT).show() else kavsakAcik = !kavsakAcik
+                                        }
                                         is Asama.Seyirde -> SurusBilgiKarti(vm, a) { bitirSor = true }
                                     }
                                 }
@@ -146,6 +149,7 @@ fun Ekran(vm: Seyir) {
                 }
             }
             if (bitirSor) Onay("Rotayı bitir?", "Sürüş sona erer ve ana haritaya dönülür.", evet = { bitirSor = false; vm.iptal() }, hayir = { bitirSor = false })
+            if (!vm.uyariGoruldu) GuvenlikUyarisi(vm::uyariOnayla)
         }
     }
 }
@@ -244,7 +248,7 @@ private fun AnaBilgiKarti(vm: Seyir, paketler: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Metin("km/s", Yazi.birim, modifier = Modifier.padding(bottom = 6.dp))
         }
-        Metin(if (hiz < 3) "Park halinde · arama açık" else "Hareket halinde · arama açık", Yazi.ikincil, r.soluk, Modifier.padding(top = 8.dp))
+        Metin(if (vm.harekette) "Hareket halinde · arama kilitli" else "Park halinde · arama açık", Yazi.ikincil, r.soluk, Modifier.padding(top = 8.dp))
         Ayirici(Modifier.padding(top = 28.dp))
         Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Metin("Yakında", Yazi.ikincilOrta, r.soluk)
@@ -475,21 +479,25 @@ private fun HaritaDugmeleri(vm: Seyir, denetci: HaritaDenetci, modifier: Modifie
 @Composable
 private fun AramaKutusu(vm: Seyir, odak: FocusRequester) {
     val r = renk
+    val context = LocalContext.current
     val sekil = RoundedCornerShape(Olcu.koseKutu)
     Row(
         Modifier.size(Olcu.aramaGenislik, Olcu.aramaYukseklik).yuzenGolge(sekil, r).clip(sekil).background(r.kart)
             // Koyu temada kart, haritadan yalnız gölgeyle ayrılmıyor: 1 dp `cip-kenar` kenarlık (rehber §6.4).
             .then(if (r.koyu) Modifier.border(1.dp, r.cipKenar, sekil) else Modifier)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { runCatching { odak.requestFocus() } }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                if (vm.aramaKilitli) Toast.makeText(context, vm.kilitMesaji, Toast.LENGTH_SHORT).show() else runCatching { odak.requestFocus() }
+            }
             .padding(start = 22.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Simge.ara, null, Modifier.size(24.dp), tint = r.yazi)
         Spacer(Modifier.width(14.dp))
         Box(Modifier.weight(1f)) {
-            if (vm.sorgu.isEmpty()) Metin(if (vm.aramaHazir) "Nereye gidiyorsun?" else "Arama dizini yüklü değil", Yazi.arama, r.soluk)
+            val ipucu = when { !vm.aramaHazir -> "Arama dizini yüklü değil"; vm.aramaKilitli -> "Durunca yazabilirsin"; else -> "Nereye gidiyorsun?" }
+            if (vm.sorgu.isEmpty()) Metin(ipucu, Yazi.arama, r.soluk)
             BasicTextField(
-                value = vm.sorgu, onValueChange = vm::ara, singleLine = true, enabled = vm.aramaHazir,
+                value = vm.sorgu, onValueChange = vm::ara, singleLine = true, enabled = vm.aramaHazir && !vm.aramaKilitli,
                 textStyle = Yazi.arama.copy(color = r.yazi), cursorBrush = SolidColor(r.yazi),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth().focusRequester(odak).testTag("arama-kutusu"),
@@ -839,6 +847,25 @@ private fun AyarSatiri(ad: String, aciklama: String?, acik: Boolean, tik: () -> 
 }
 
 /** Onay penceresi (§9): "Rotayı bitir?" gibi geri alınamaz işlemler. Düğmeler 68 yükseklik. */
+/** §6.1: ilk kullanımda bir kez gösterilen uyarı (§9: tasarlanmamış ekran, Onay ile aynı dil). Her yolculukta tekrarlanmaz. */
+@Composable
+private fun GuvenlikUyarisi(tamam: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        contentAlignment = Alignment.Center,
+    ) {
+        YuzenKart(Modifier.width(440.dp), kose = Olcu.koseBuyuk) {
+            Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Metin("Güvenli sürüş", Yazi.hedef)
+                Metin("Yol işaretleri ve trafik kuralları her zaman önceliklidir.", Yazi.govdeNormal, renk.soluk, satir = 3)
+                Spacer(Modifier.height(8.dp))
+                AnaDugme("Anladım", Modifier.fillMaxWidth(), tik = tamam)
+            }
+        }
+    }
+}
+
 @Composable
 private fun Onay(baslik: String, aciklama: String, evet: () -> Unit, hayir: () -> Unit) {
     val r = renk

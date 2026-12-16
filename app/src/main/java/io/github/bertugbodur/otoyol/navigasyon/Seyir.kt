@@ -78,7 +78,21 @@ class Seyir(app: Application) : AndroidViewModel(app) {
     var asama by mutableStateOf<Asama>(Asama.Bosta); private set
     var sonuclar by mutableStateOf<List<Yer>>(emptyList()); private set
     var sorgu by mutableStateOf(""); private set
-    var konum by mutableStateOf<Location?>(null); private set
+    private var konumDurumu by mutableStateOf<Location?>(null)
+    /** Son konum. Her yeni konum hareket kilidini de günceller (§6.1). */
+    var konum: Location?
+        get() = konumDurumu
+        private set(v) {
+            val y = v?.let { HizHesabi.tamamla(it, oncekiFarkli) }
+            konumDurumu = y
+            if (y != null && oncekiFarkli.let { it == null || it.latitude != y.latitude || it.longitude != y.longitude }) oncekiFarkli = y
+            harekette = hareketKilidi.guncelle(y?.takeIf { it.hasSpeed() }?.let { it.speed * 3.6 }, android.os.SystemClock.elapsedRealtime())
+        }
+    /** Hız hesabı için bir önceki farklı konum. */
+    private var oncekiFarkli: Location? = null
+    private val hareketKilidi = HareketKilidi()
+    /** Araç hareket halinde mi (§6.1): arama ve uzun listeler kilitli. */
+    var harekette by mutableStateOf(false); private set
     var veriSurumu by mutableStateOf(0); private set
     var noktalar by mutableStateOf(Noktalar(emptyList())); private set
 
@@ -108,8 +122,15 @@ class Seyir(app: Application) : AndroidViewModel(app) {
 
     var gecmis by mutableStateOf(gecmisOku()); private set
 
-    /** §6.1: sürüş modunda arama kilitli. */
-    val aramaKilitli: Boolean get() = AramaKilidi.kilitli(asama)
+    /** §6.1: sürüş modunda ve araç hareket halindeyken arama (ve uzun listeler) kilitli. */
+    val aramaKilitli: Boolean get() = AramaKilidi.kilitli(asama, harekette)
+
+    /** Kilitliyken dokunulursa gösterilecek kısa uyarı. */
+    val kilitMesaji: String get() = AramaKilidi.mesaj(asama)
+
+    /** §6.1: ilk kullanımda bir kez gösterilen güvenlik uyarısı. */
+    var uyariGoruldu by mutableStateOf(ayarlar.getBoolean("uyariGoruldu", false)); private set
+    fun uyariOnayla() { uyariGoruldu = true; ayarlar.edit().putBoolean("uyariGoruldu", true).apply() }
 
     fun rotaSec(i: Int) {
         val o = asama as? Asama.Onizleme ?: return
@@ -218,7 +239,6 @@ class Seyir(app: Application) : AndroidViewModel(app) {
         var seyirNoktalari = o.rotaNoktalari
         var toplam = route.distance
         var varisIsi: Job? = null
-        var oncekiKonum: Location? = null
         var gezindi = false
         var sapmaAni: Long? = null
         var sonTalimat: String? = null
@@ -247,7 +267,6 @@ class Seyir(app: Application) : AndroidViewModel(app) {
                 if (d.routeGeometry.isNotEmpty()) sonGeometri = d.routeGeometry
                 asama = Asama.Seyirde(o.hedef, d, toplam, seyirNoktalari, r.sonAdimlar)
                 (d.tripState as? TripState.Navigating)?.userLocation?.let { u ->
-                    val once = oncekiKonum
                     konum = Location("seyir").apply {
                         latitude = u.coordinates.lat; longitude = u.coordinates.lng
                         u.courseOverGround?.let { bearing = it.degrees.toFloat() }
@@ -255,16 +274,7 @@ class Seyir(app: Application) : AndroidViewModel(app) {
                         accuracy = u.horizontalAccuracy.toFloat()
                         time = System.currentTimeMillis()
                         elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                        // Hız gelmezse (sürüş benzetimi) iki konum arasından hesaplanır.
-                        if (!hasSpeed() && once != null) {
-                            val ayni = once.latitude == latitude && once.longitude == longitude
-                            val sn = (elapsedRealtimeNanos - once.elapsedRealtimeNanos) / 1e9
-                            // Aynı konum sürerse araç durmuştur: 3 sn sonra hız 0 (eski hız ekranda kalmasın).
-                            if (ayni) speed = if (sn > 3.0 || !once.hasSpeed()) 0f else once.speed
-                            else if (sn > 0.2) speed = (once.distanceTo(this) / sn).toFloat()
-                        }
                     }
-                    konum?.let { y -> if (once == null || once.latitude != y.latitude || once.longitude != y.longitude) oncekiKonum = y }
                 }
                 // Varış: Ferrostar Complete ya da rotada VARIS_METRE'den az kaldı. İkincisi gerekli: son dönüş adımı
                 // çok kısaysa (ör. 3 m) bir önceki adım "5 m geç" çıkış koşulunu hiç sağlamaz, araç hedefte durur, trip
@@ -336,10 +346,49 @@ class Seyir(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** §6.1 ve kabul kriteri: sürüş modunda arama kilitli. */
+/** §6.1 ve kabul kriteri: sürüş modunda ve araç hareket halindeyken arama kilitli. */
 object AramaKilidi {
-    fun kilitli(a: Asama): Boolean = a is Asama.Seyirde
+    fun kilitli(a: Asama, harekette: Boolean = false): Boolean = a is Asama.Seyirde || harekette
+    fun mesaj(a: Asama): String = if (a is Asama.Seyirde) MESAJ else MESAJ_HAREKET
     const val MESAJ = "Sürüş sırasında arama kapalı"
+    const val MESAJ_HAREKET = "Araç hareket halinde · durunca yazabilirsin"
+    const val MESAJ_LISTE = "Araç hareket halinde · liste durunca açılır"
+}
+
+/** Hızı olmayan konuma (ağ konumu, test sağlayıcısı, sürüş benzetimi) iki konum arasından hız ekler. */
+object HizHesabi {
+    fun tamamla(yeni: Location, once: Location?): Location {
+        if (yeni.hasSpeed() || once == null) return yeni
+        val ayni = once.latitude == yeni.latitude && once.longitude == yeni.longitude
+        val sn = (yeni.elapsedRealtimeNanos - once.elapsedRealtimeNanos) / 1e9
+        return Location(yeni).apply {
+            // Aynı konum sürerse araç durmuştur: 3 sn sonra hız 0 (eski hız ekranda kalmasın).
+            if (ayni) speed = if (sn > 3.0 || !once.hasSpeed()) 0f else once.speed
+            else if (sn > 0.2) speed = (once.distanceTo(this) / sn).toFloat()
+        }
+    }
+}
+
+/**
+ * §6.1: araç hareket halindeyken arama ve uzun listeler kilitlenir.
+ *
+ * Eşik (DOĞRULA): AOSP "Car UX Restrictions" belgesinde araç, vites park dışında ve hız sıfır değilse "moving"
+ * sayılır. Telefon vitesi bilemez ve GPS hızı dururken birkaç km/sa oynar; bu yüzden eşik 5 km/sa. Kilit, hız
+ * [bekleMs] boyunca eşiğin altında kalınca açılır (kırmızı ışıkta yanıp sönmesin). Hız bilinmiyorsa durum değişmez.
+ */
+class HareketKilidi(private val esikKmSa: Double = 5.0, private val bekleMs: Long = 5_000) {
+    var kilitli = false; private set
+    private var yavasBasi: Long? = null
+
+    fun guncelle(hizKmSa: Double?, simdiMs: Long): Boolean {
+        if (hizKmSa == null) return kilitli
+        if (hizKmSa >= esikKmSa) { kilitli = true; yavasBasi = null }
+        else if (kilitli) {
+            val bas = yavasBasi ?: simdiMs.also { yavasBasi = it }
+            if (simdiMs - bas >= bekleMs) { kilitli = false; yavasBasi = null }
+        }
+        return kilitli
+    }
 }
 
 /** Rota cihazda hesaplandığı için HTTP hiç kullanılmaz. */

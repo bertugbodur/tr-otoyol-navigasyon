@@ -17,6 +17,25 @@ class SurusTest {
         assertFalse(AramaKilidi.kilitli(Asama.Onizleme(yer)))
         assertTrue(AramaKilidi.kilitli(Asama.Seyirde(yer, NavigationState(), 1000.0)))
         assertEquals("Sürüş sırasında arama kapalı", AramaKilidi.MESAJ)
+        // Hareket halindeyken sürüş dışında da kilitli; mesaj "durunca yazabilirsin".
+        assertTrue(AramaKilidi.kilitli(Asama.Bosta, harekette = true))
+        assertTrue(AramaKilidi.kilitli(Asama.Onizleme(yer), harekette = true))
+        assertEquals("Araç hareket halinde · durunca yazabilirsin", AramaKilidi.mesaj(Asama.Bosta))
+        assertEquals(AramaKilidi.MESAJ, AramaKilidi.mesaj(Asama.Seyirde(yer, NavigationState(), 1000.0)))
+    }
+
+    @Test fun hareketKilidi() {
+        val k = HareketKilidi()
+        assertFalse(k.guncelle(0.0, 0))
+        assertFalse(k.guncelle(4.9, 1_000))          // durur hâldeki GPS oynaması kilitlemez
+        assertTrue(k.guncelle(5.0, 2_000))           // eşik: 5 km/sa
+        assertTrue(k.guncelle(null, 3_000))          // hız bilinmiyor: durum değişmez
+        assertTrue(k.guncelle(2.0, 4_000))           // yavaşladı, 5 sn bekleniyor
+        assertTrue(k.guncelle(1.0, 8_999))
+        assertTrue(k.guncelle(30.0, 9_000))          // yeniden hızlandı: sayaç sıfırlanır
+        assertTrue(k.guncelle(0.0, 10_000))
+        assertTrue(k.guncelle(0.0, 14_999))
+        assertFalse(k.guncelle(0.0, 15_000))         // 5 sn durdu: kilit açılır
     }
 
     private fun nokta(tur: NoktaTuru, ad: String?, numara: String? = null, metre: Double) =
