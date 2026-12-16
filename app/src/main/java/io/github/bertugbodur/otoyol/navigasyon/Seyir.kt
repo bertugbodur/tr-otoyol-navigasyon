@@ -361,12 +361,19 @@ object HizHesabi {
         if (yeni.hasSpeed() || once == null) return yeni
         val ayni = once.latitude == yeni.latitude && once.longitude == yeni.longitude
         val sn = (yeni.elapsedRealtimeNanos - once.elapsedRealtimeNanos) / 1e9
-        return Location(yeni).apply {
-            // Aynı konum sürerse araç durmuştur: 3 sn sonra hız 0 (eski hız ekranda kalmasın).
-            if (ayni) speed = if (sn > 3.0 || !once.hasSpeed()) 0f else once.speed
-            else if (sn > 0.2) speed = (once.distanceTo(this) / sn).toFloat()
-        }
+        val v = hiz(if (ayni) 0f else once.distanceTo(yeni), sn, ayni, once.takeIf { it.hasSpeed() }?.speed)
+        return if (v == null) yeni else Location(yeni).apply { speed = v }
     }
+
+    /** Hız (m/sn) ya da bilinmiyorsa null. Aynı konum sürerse araç durmuştur: 3 sn sonra 0 (eski hız ekranda kalmasın). */
+    fun hiz(metre: Float, sn: Double, ayni: Boolean, onceHiz: Float?): Float? = when {
+        ayni -> if (sn > 3.0 || onceHiz == null) 0f else onceHiz
+        sn > 0.2 -> (metre / sn).toFloat().takeIf { it <= AZAMI_MS }
+        else -> null
+    }
+
+    /** 250 km/sa. Üstü konum sıçramasıdır (GPS kaybından dönüş, test konumu); hız bilinmiyor sayılır. */
+    const val AZAMI_MS = 250f / 3.6f
 }
 
 /**

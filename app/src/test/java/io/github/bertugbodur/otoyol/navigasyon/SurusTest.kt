@@ -24,6 +24,17 @@ class SurusTest {
         assertEquals(AramaKilidi.MESAJ, AramaKilidi.mesaj(Asama.Seyirde(yer, NavigationState(), 1000.0)))
     }
 
+    @Test fun hizHesabiDurusVeSicrama() {
+        assertEquals(20f, HizHesabi.hiz(20f, 1.0, false, null)!!, 0.01f)
+        // Durunca: ilk 3 sn son hız kalır, sonra 0; önceki hız yoksa hemen 0.
+        assertEquals(20f, HizHesabi.hiz(0f, 2.0, true, 20f)!!, 0.01f)
+        assertEquals(0f, HizHesabi.hiz(0f, 4.0, true, 20f)!!, 0.01f)
+        assertEquals(0f, HizHesabi.hiz(0f, 1.0, true, null)!!, 0.01f)
+        // GPS kaybından dönüşte ya da test konumunda 300 km sıçrama: hız bilinmiyor (11843 km/sa gösterilmez).
+        assertNull(HizHesabi.hiz(300_000f, 1.0, false, 20f))
+        assertNull(HizHesabi.hiz(5f, 0.1, false, null))
+    }
+
     @Test fun hareketKilidi() {
         val k = HareketKilidi()
         assertFalse(k.guncelle(0.0, 0))

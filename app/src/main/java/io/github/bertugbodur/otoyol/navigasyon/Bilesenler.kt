@@ -21,6 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -125,8 +129,10 @@ fun Rozet(metin: String, otoyol: Boolean = true) {
 
 /** Sol karttaki dokunulabilir kutu (§6.3): kutu zemin, köşe 20, en az 120 yükseklik. */
 @Composable
-fun BilgiKutusu(ikon: ImageVector, baslik: String, alt: String, modifier: Modifier = Modifier, tik: () -> Unit) {
+fun BilgiKutusu(ikon: ImageVector, baslik: String, alt: String, modifier: Modifier = Modifier, kisa: String? = null, kisaAlt: String? = null, tik: () -> Unit) {
     val r = renk
+    // Dar ekranda (ör. 1024×600) başlık sığmazsa kısa ad yazılır; yazı boyu küçültülmez.
+    var sigmadi by remember(baslik) { mutableStateOf(false) }
     Column(
         modifier.heightIn(min = Olcu.kutuYukseklik).clip(RoundedCornerShape(Olcu.koseKutu)).background(r.kutu)
             .clickable(role = Role.Button, onClick = tik).padding(16.dp),
@@ -134,8 +140,9 @@ fun BilgiKutusu(ikon: ImageVector, baslik: String, alt: String, modifier: Modifi
     ) {
         IkonDaire(ikon, Olcu.ikonDaire)
         Column {
-            Metin(baslik, Yazi.govde)
-            Metin(alt, Yazi.ikincil, r.soluk, Modifier.padding(top = 2.dp), satir = 2)
+            Text(if (sigmadi && kisa != null) kisa else baslik, color = r.yazi, style = Yazi.govde, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (it.hasVisualOverflow && kisa != null) sigmadi = true })
+            Metin(if (sigmadi && kisaAlt != null) kisaAlt else alt, Yazi.ikincil, r.soluk, Modifier.padding(top = 2.dp), satir = 2)
         }
     }
 }

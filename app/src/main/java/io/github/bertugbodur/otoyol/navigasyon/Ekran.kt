@@ -131,11 +131,11 @@ fun Ekran(vm: Seyir) {
                             Row(horizontalArrangement = Arrangement.spacedBy(Olcu.kartAra)) {
                                 BuyukKart(Modifier.width(bilgiGenislik).fillMaxHeight()) {
                                     when (a) {
-                                        is Asama.Bosta -> AnaBilgiKarti(vm) { sayfa = Sayfa.PAKETLER }
+                                        is Asama.Bosta -> AnaBilgiKarti(vm, an) { sayfa = Sayfa.PAKETLER }
                                         is Asama.Onizleme -> OnizlemeBilgiKarti(vm, a) {
                                             if (vm.aramaKilitli) Toast.makeText(context, AramaKilidi.MESAJ_LISTE, Toast.LENGTH_SHORT).show() else kavsakAcik = !kavsakAcik
                                         }
-                                        is Asama.Seyirde -> SurusBilgiKarti(vm, a) { bitirSor = true }
+                                        is Asama.Seyirde -> SurusBilgiKarti(vm, a, an) { bitirSor = true }
                                     }
                                 }
                                 HaritaKarti(vm, aramaAcik, { aramaAcik = it }, kavsakAcik, { kavsakAcik = false }, Modifier.weight(1f).fillMaxHeight())
@@ -220,27 +220,34 @@ private fun DurumRozeti(metin: String, ters: Boolean) {
     }
 }
 
+/** Hız göstergesi: bilinmiyorsa ya da GPS yoksa "—" (eski hız ya da 0 gösterilmez, tahmin edilmez). */
+fun hizMetni(k: Location?, an: ZonedDateTime): String =
+    if (k == null || gpsDurumu(k, an) == "GPS yok") "—" else Bicim.hiz(k.takeIf { it.hasSpeed() }?.speed)?.toString() ?: "—"
+
 /** GPS güçlü / zayıf / yok: doğruluğa ve konumun yaşına göre. */
 fun gpsDurumu(k: Location?, an: ZonedDateTime): String {
     if (k == null) return "GPS yok"
     // Konumun yaşı monoton saatle: cihaz saati ile GPS saati farklı olabilir.
     val yas = if (k.elapsedRealtimeNanos > 0) (android.os.SystemClock.elapsedRealtimeNanos() - k.elapsedRealtimeNanos) / 1_000_000
         else an.toInstant().toEpochMilli() - k.time
-    return when {
-        yas > 30_000 -> "GPS yok"
-        !k.hasAccuracy() || k.accuracy > 25f || yas > 10_000 -> "GPS zayıf"
-        else -> "GPS güçlü"
-    }
+    return gpsSeviye(yas, k.takeIf { it.hasAccuracy() }?.accuracy)
+}
+
+/** 30 sn konum gelmezse "GPS yok"; 10 sn ya da 25 m üstü doğrulukta "GPS zayıf". */
+fun gpsSeviye(yasMs: Long, dogrulukM: Float?): String = when {
+    yasMs > 30_000 -> "GPS yok"
+    dogrulukM == null || dogrulukM > 25f || yasMs > 10_000 -> "GPS zayıf"
+    else -> "GPS güçlü"
 }
 
 // ───────────────────────── Sol bilgi kartları ─────────────────────────
 
 /** Ana harita sol kartı (§6.3): hız, Yakında, Sesli rehber + Harita paketi. */
 @Composable
-private fun AnaBilgiKarti(vm: Seyir, paketler: () -> Unit) {
+private fun AnaBilgiKarti(vm: Seyir, an: ZonedDateTime, paketler: () -> Unit) {
     val r = renk
     val k = vm.konum
-    val hiz = Bicim.hiz(k?.takeIf { it.hasSpeed() }?.speed) ?: 0
+    val hiz = hizMetni(k, an)
     Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp)) {
         Metin("Hız", Yazi.etiket, r.soluk)
         Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.Bottom) {
@@ -264,8 +271,8 @@ private fun AnaBilgiKarti(vm: Seyir, paketler: () -> Unit) {
         }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            BilgiKutusu(if (vm.sesAcik) Simge.ses else Simge.sessiz, "Sesli rehber", if (vm.sesAcik) "Açık" else "Kapalı", Modifier.weight(1f)) { vm.sesAyarla(!vm.sesAcik) }
-            BilgiKutusu(Simge.paket, "Harita paketi", "Türkiye · ${if (vm.veri.haritaHazir) "yüklü" else "eksik"}", Modifier.weight(1f), tik = paketler)
+            BilgiKutusu(if (vm.sesAcik) Simge.ses else Simge.sessiz, "Sesli rehber", if (vm.sesAcik) "Açık" else "Kapalı", Modifier.weight(1f), kisa = "Ses") { vm.sesAyarla(!vm.sesAcik) }
+            BilgiKutusu(Simge.paket, "Harita paketi", "Türkiye · ${if (vm.veri.haritaHazir) "yüklü" else "eksik"}", Modifier.weight(1f), kisa = "Paket", kisaAlt = if (vm.veri.haritaHazir) "Yüklü" else "Eksik", tik = paketler)
         }
     }
 }
@@ -304,10 +311,14 @@ private fun OnizlemeBilgiKarti(vm: Seyir, a: Asama.Onizleme, kavsaklar: () -> Un
                         }
                     }
                 }
-                Metin(onizlemeNotu(vm, a, s), Yazi.ikincil.copy(lineHeight = 20.sp), r.soluk, satir = 6)
+                // Not kalan yeri kullanır; kısa ekranda (1024×600) kısalır, düğmeler kartın dışına itilmez.
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val sigan = with(LocalDensity.current) { (maxHeight.toPx() / 20.sp.toPx()).toInt() }.coerceAtMost(6)
+                    if (sigan > 0) Metin(onizlemeNotu(vm, a, s), Yazi.ikincil.copy(lineHeight = 20.sp), r.soluk, satir = sigan)
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
+        if (s == null || a.hesaplaniyor) Spacer(Modifier.weight(1f))
         AnaDugme("Başlat", ikon = Simge.konumOk, etkin = s != null && !a.hesaplaniyor) { vm.baslat() }
         IkincilDugme("Kavşakları gör", tik = kavsaklar)
     }
@@ -327,10 +338,10 @@ private fun onizlemeNotu(vm: Seyir, a: Asama.Onizleme, s: RotaSonuc): String = b
 
 /** Sürüş sol kartı (§6.8): hız 96, bulunulan otoyol ve km, Sıradaki; Sesli rehber + Rotayı bitir. */
 @Composable
-private fun SurusBilgiKarti(vm: Seyir, a: Asama.Seyirde, bitir: () -> Unit) {
+private fun SurusBilgiKarti(vm: Seyir, a: Asama.Seyirde, an: ZonedDateTime, bitir: () -> Unit) {
     val r = renk
     val k = vm.konum
-    val hiz = Bicim.hiz(k?.takeIf { it.hasSpeed() }?.speed) ?: 0
+    val hiz = hizMetni(k, an)
     val n = a.durum.tripState as? TripState.Navigating
     Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp)) {
         Metin("Hız", Yazi.etiket, r.soluk)
@@ -362,8 +373,8 @@ private fun SurusBilgiKarti(vm: Seyir, a: Asama.Seyirde, bitir: () -> Unit) {
         }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            BilgiKutusu(if (vm.sesAcik) Simge.ses else Simge.sessiz, "Sesli rehber", if (vm.sesAcik) "Açık" else "Kapalı", Modifier.weight(1f)) { vm.sesAyarla(!vm.sesAcik) }
-            BilgiKutusu(Simge.kapat, "Rotayı bitir", a.hedef.ad, Modifier.weight(1f), tik = bitir)
+            BilgiKutusu(if (vm.sesAcik) Simge.ses else Simge.sessiz, "Sesli rehber", if (vm.sesAcik) "Açık" else "Kapalı", Modifier.weight(1f), kisa = "Ses") { vm.sesAyarla(!vm.sesAcik) }
+            BilgiKutusu(Simge.kapat, "Rotayı bitir", a.hedef.ad, Modifier.weight(1f), kisa = "Bitir", tik = bitir)
         }
     }
 }
