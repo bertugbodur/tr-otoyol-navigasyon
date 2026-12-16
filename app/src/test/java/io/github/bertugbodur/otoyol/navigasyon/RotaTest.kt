@@ -48,6 +48,36 @@ class RotaTest {
         assertTrue(s[1].isEmpty())
         assertTrue(Rota.yolSiniflari("""{"code":"NoRoute"}""").isEmpty())
     }
+
+    /** Devir §9 risk 3: Valhalla tr-TR'de İngilizce kalmış, araçta çıkabilen ifadeler Türkçeye çevrilir. */
+    @Test fun turkceEksikIfadelerDuzeltilir() {
+        assertEquals("Bolu işaretine doğru 22 çıkışından çıkmak için sağda kalın.",
+            TalimatDuzelt.duzelt("Keep sağ to take exit 22 toward Bolu."))
+        assertEquals("<speak><prosody rate=\"1.08\">soldaki Bolu Batı çıkışından Bolu işaretine doğru çıkın.</prosody></speak>",
+            TalimatDuzelt.duzelt("<speak><prosody rate=\"1.08\">Take the Bolu Batı exit on the sol toward Bolu.</prosody></speak>"))
+        assertEquals("Çatalın orta yönünde kalın.", TalimatDuzelt.duzelt("Çatalın straight yönünde kalın."))
+        assertEquals("Çatalın ortada kalın.", TalimatDuzelt.duzelt("Çatalın straightda kalın."))
+        assertEquals("tünel üzerinde devam edin.", TalimatDuzelt.duzelt("the tunnel üzerinde devam edin."))
+        assertEquals("köprü üzerinde devam edin.", TalimatDuzelt.duzelt("the bridge üzerinde devam edin."))
+        assertEquals("Aracınızı park edin", TalimatDuzelt.duzelt("Park your vehicle"))
+        // metric_lengths: "2.5kilometre" → "2,5 kilometre"; "10 kilometreden az" dokunulmaz.
+        assertEquals("2,5 kilometre boyunca devam edin.", TalimatDuzelt.duzelt("2.5kilometre boyunca devam edin."))
+        assertEquals("4 kilometre boyunca devam edin.", TalimatDuzelt.duzelt("4kilometre boyunca devam edin."))
+        assertEquals("10 kilometreden az sonra çıkın.", TalimatDuzelt.duzelt("10 kilometreden az sonra çıkın."))
+        // "caddesine / caddesinde / caddesi" kalıbı türü zaten taşıyan adlarda ikilenmez (ünlü uyumlu hâl eki).
+        assertEquals("İnönü Caddesi'ne doğru sağ yönelin.", TalimatDuzelt.duzelt("İnönü Caddesi caddesine doğru sağ yönelin."))
+        assertEquals("Tak-ı Zafer Caddesi'nde doğu yönüne ilerleyin.", TalimatDuzelt.duzelt("Tak-ı Zafer Caddesi caddesinde doğu yönüne ilerleyin."))
+        assertEquals("Anadolu Otoyolu'nda kalın.", TalimatDuzelt.duzelt("Anadolu Otoyolu caddesinde kalın."))
+        assertEquals("Vatan Bulvarı'na girin.", TalimatDuzelt.duzelt("Vatan Bulvarı caddesine girin."))
+        assertEquals("Lale Sokak'a dönün.", TalimatDuzelt.duzelt("Lale Sokak caddesine dönün."))
+        assertEquals("Boğaziçi Köprüsü'nde devam edin.", TalimatDuzelt.duzelt("Boğaziçi Köprüsü caddesinde devam edin."))
+        assertEquals("tünelde devam edin.", TalimatDuzelt.duzelt("the tunnel caddesinde devam edin."))
+        assertEquals("Atatürk Caddesi olarak devam edin.", TalimatDuzelt.duzelt("Atatürk Caddesi caddesi olarak devam edin."))
+        // Türü olmayan adda kalıp olduğu gibi kalır.
+        assertEquals("D-100 caddesine girin.", TalimatDuzelt.duzelt("D-100 caddesine girin."))
+        // Zaten Türkçe olan metne dokunulmaz.
+        for (m in listOf("Sağa dönün.", "Anadolu Otoyolu üzerinde devam edin.", "Çatalın sağ yönünde kalın.")) assertEquals(m, TalimatDuzelt.duzelt(m))
+    }
 }
 
 class SigdirTest {

@@ -7,6 +7,7 @@ import com.valhalla.valhalla.config.ValhallaConfigFactory
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ferrostar.Route
+import uniffi.ferrostar.VisualInstructionContent
 import uniffi.ferrostar.UserLocation
 import uniffi.ferrostar.Waypoint
 import uniffi.ferrostar.createOsrmResponseParser
@@ -48,7 +49,7 @@ class Rota(private val context: Context, private val tar: File) : CustomRoutePro
     /** Önizleme: ana rota ve (varsa) en çok 2 alternatif. */
     fun hesapla(konum: UserLocation, hedefler: List<Waypoint>): List<RotaSonuc> {
         val yanit = motor().routeRaw(istek(konum, hedefler, secenek, alternatif = 2).toString())
-        val rotalar = ayristirici.parseResponse(yanit.toByteArray())
+        val rotalar = ayristirici.parseResponse(yanit.toByteArray()).map(TalimatDuzelt::rota)
         val siniflar = yolSiniflari(yanit)
         val adimlar = adimlar(yanit)
         return rotalar.mapIndexed { i, r ->
@@ -68,7 +69,7 @@ class Rota(private val context: Context, private val tar: File) : CustomRoutePro
     /** Ferrostar: seyir sırasında rotadan çıkınca. Alternatif istenmez (daha hızlı). */
     override suspend fun getRoutes(userLocation: UserLocation, waypoints: List<Waypoint>): List<Route> {
         val yanit = motor().routeRaw(istek(userLocation, waypoints, secenek, alternatif = 0).toString())
-        val rotalar = ayristirici.parseResponse(yanit.toByteArray())
+        val rotalar = ayristirici.parseResponse(yanit.toByteArray()).map(TalimatDuzelt::rota)
         adimlar(yanit).firstOrNull()?.takeIf { it.size == rotalar.firstOrNull()?.steps?.size }?.let { sonAdimlar = it }
         return rotalar
     }
@@ -143,4 +144,82 @@ class Rota(private val context: Context, private val tar: File) : CustomRoutePro
             }
         }
     }
+}
+
+/**
+ * Valhalla 3.9.2 tr-TR yerel dosyasında çevrilmemiş kalan, araçla sürüşte çıkabilen ifadeler (devir §9 risk 3).
+ * Kaynak: valhalla/valhalla 3.9.2 `locales/tr-TR.json` ile `en-US.json` karşılaştırması (431 anahtar, 16 ifade + 4 etiket
+ * İngilizce kalmış). Yaya ve bina içi ifadeler (asansör, merdiven, bina) araç rotasında çıkmadığı için dışarıda.
+ * Çeviriler aynı dosyadaki komşu Türkçe ifadelerin kalıbını izler (keep_verbal/5, exit/12).
+ * Yalnız talimat metinlerine uygulanır; OSRM'deki "modifier":"straight" gibi alanlara dokunulmaz.
+ */
+object TalimatDuzelt {
+    private val KURALLAR: List<Pair<Regex, (MatchResult) -> String>> = listOf(
+        // keep/phrases/5: "Keep <YÖN> to take exit <NO> toward <YÖNE>."
+        Regex("""Keep (\S+) to take exit (.+?) toward (.+?)\.(?=\s|<|$)""") to { m ->
+            "${m.groupValues[3]} işaretine doğru ${m.groupValues[2]} çıkışından çıkmak için ${yon(m.groupValues[1])}da kalın."
+        },
+        // exit_verbal/phrases/12: "Take the <AD> exit on the <YÖN> toward <YÖNE>."
+        Regex("""Take the (.+?) exit on the (\S+) toward (.+?)\.(?=\s|<|$)""") to { m ->
+            "${yon(m.groupValues[2])}daki ${m.groupValues[1]} çıkışından ${m.groupValues[3]} işaretine doğru çıkın."
+        },
+        // park_vehicle/phrases/0
+        Regex("""Park your vehicle""") to { _ -> "Aracınızı park edin" },
+        // keep*/relative_directions[1] "straight": "<YÖN>da kalın" → "ortada kalın", "<YÖN> yönünde" → "orta yönünde"
+        Regex("""\bstraightda\b""") to { _ -> "ortada" },
+        Regex("""\bstraight\b""") to { _ -> "orta" },
+        // */empty_street_name_labels (adsız köprü, tünel, yaya geçidi, merdiven)
+        Regex("""\bthe bridge\b""") to { _ -> "köprü" },
+        Regex("""\bthe tunnel\b""") to { _ -> "tünel" },
+        Regex("""\bthe crosswalk\b""") to { _ -> "yaya geçidi" },
+        Regex("""\bthe stairs\b""") to { _ -> "merdiven" },
+        // */metric_lengths[0] "<KILOMETERS>kilometre": boşluk yok, ondalık nokta ("2.5kilometre") → "2,5 kilometre"
+        Regex("""(\d+)(?:\.(\d+))? ?kilometre""") to { m ->
+            m.groupValues[1] + (m.groupValues[2].takeIf { it.isNotEmpty() }?.let { ",$it" } ?: "") + " kilometre"
+        },
+        // tr-TR kalıpları her yol adının ardına "caddesine / caddesinde / caddesi" ekliyor (100'den çok ifade).
+        // OSM'de Türkçe yol adı türünü zaten taşıdığı için "İnönü Caddesi caddesine" çıkıyordu. Ad bir yol türüyle
+        // bitiyorsa kalıptaki kelime atılır, hâl eki ünlü uyumuyla ada eklenir: "İnönü Caddesi'ne", "Anadolu Otoyolu'nda".
+        Regex("""(\p{L}+) cadde(sine|sinde|si)\b""") to { m -> caddeEki(m.groupValues[1], m.groupValues[2]) ?: m.value },
+    )
+
+    private val YOL_TURU = Regex(
+        "caddesi|sokağı|bulvarı|yolu|otoyolu|çevreyolu|köprüsü|tüneli|meydanı|çıkmazı|yokuşu|geçidi|kavşağı|viyadüğü|bağlantısı|rampası|sahili",
+    )
+
+    /** "Caddesi" + "sine" → "Caddesi'ne". Ad yol türüyle bitmiyorsa null (kalıp olduğu gibi kalır). */
+    fun caddeEki(ad: String, ek: String): String? {
+        val kucuk = ad.lowercase(Bicim.TR)
+        val kesme = if (ad.first().isUpperCase()) "'" else ""
+        return when {
+            kucuk == "sokak" -> ad + when (ek) { "sine" -> "${kesme}a"; "sinde" -> "${kesme}ta"; else -> "" }
+            kucuk == "köprü" -> ad + when (ek) { "sine" -> "${kesme}ye"; "sinde" -> "${kesme}de"; else -> "" }
+            kucuk == "tünel" -> ad + when (ek) { "sine" -> "${kesme}e"; "sinde" -> "${kesme}de"; else -> "" }
+            YOL_TURU.matches(kucuk) -> {
+                val ince = kucuk.lastOrNull { it in "aıoueiöü" } in setOf('e', 'i', 'ö', 'ü')
+                ad + when (ek) {
+                    "sine" -> "${kesme}n${if (ince) "e" else "a"}"
+                    "sinde" -> "${kesme}nd${if (ince) "e" else "a"}"
+                    else -> ""
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun yon(y: String) = if (y == "straight") "orta" else y
+
+    fun duzelt(metin: String): String = KURALLAR.fold(metin) { m, (r, f) -> r.replace(m, f) }
+
+    private fun duzelt(c: VisualInstructionContent?): VisualInstructionContent? = c?.copy(text = duzelt(c.text))
+
+    fun rota(r: Route): Route = r.copy(steps = r.steps.map { a ->
+        a.copy(
+            instruction = duzelt(a.instruction),
+            visualInstructions = a.visualInstructions.map { v ->
+                v.copy(primaryContent = duzelt(v.primaryContent)!!, secondaryContent = duzelt(v.secondaryContent), subContent = duzelt(v.subContent))
+            },
+            spokenInstructions = a.spokenInstructions.map { k -> k.copy(text = duzelt(k.text), ssml = k.ssml?.let(::duzelt)) },
+        )
+    })
 }
