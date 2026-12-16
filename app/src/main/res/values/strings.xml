@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="uygulama_adi">Otoyol Navigasyon</string>
+    <!-- Ferrostar ön plan hizmetinin bildirim kanalı adı (kütüphanedeki İngilizce metnin yerine). -->
+    <string name="notification_channel_description">Yönlendirme</string>
 </resources>

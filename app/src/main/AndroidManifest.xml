@@ -26,5 +26,10 @@
                 <category android:name="android.intent.category.CAR_DOCK" />
             </intent-filter>
         </activity>
+        <!-- Devir §6.3: yönlendirme sırasında ön plan hizmeti (konum türü). Ferrostar'ın hizmeti; kütüphane bildirmiyor. -->
+        <service
+            android:name="com.stadiamaps.ferrostar.core.service.FerrostarForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
     </application>
 </manifest>

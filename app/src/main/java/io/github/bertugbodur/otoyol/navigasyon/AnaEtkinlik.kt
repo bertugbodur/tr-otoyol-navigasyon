@@ -37,12 +37,12 @@ class AnaEtkinlik : ComponentActivity() {
             android.util.Log.i("otoyol", "ekran ${m.widthPixels}x${m.heightPixels} px, ${m.densityDpi} dpi, ${(m.widthPixels / m.density).toInt()}x${(m.heightPixels / m.density).toInt()} dp")
         }
         setContent { Ekran(vm) }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            vm.konumuBaslat()
-        } else {
-            val istek = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            if (Build.VERSION.SDK_INT >= 33) istek += Manifest.permission.POST_NOTIFICATIONS
-            izin.launch(istek.toTypedArray())
-        }
+        // Konum yalnız "uygulama kullanılırken" (devir §6.3); bildirim izni ön plan hizmetinin yönlendirme bildirimi için.
+        fun izinli(ad: String) = ContextCompat.checkSelfPermission(this, ad) == PackageManager.PERMISSION_GRANTED
+        val istek = mutableListOf<String>()
+        if (izinli(Manifest.permission.ACCESS_FINE_LOCATION)) vm.konumuBaslat()
+        else istek += listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (Build.VERSION.SDK_INT >= 33 && !izinli(Manifest.permission.POST_NOTIFICATIONS)) istek += Manifest.permission.POST_NOTIFICATIONS
+        if (istek.isNotEmpty()) izin.launch(istek.toTypedArray())
     }
 }

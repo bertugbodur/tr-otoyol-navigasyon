@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalTime
 
 /** Sürüş modu kuralları: arama kilidi (§6.1, §11 kabul), Sıradaki, "Sonra" ve biçimler (§6.8). */
 class SurusTest {
@@ -93,5 +94,14 @@ class SurusTest {
         assertEquals(listOf("K-1", "Tesis", "Akaryakıt"), l.yakinda(30.0, 40.0).map { it.first.ad })
         assertEquals("Buradasın", Bicim.yakinMesafe(49.0))
         assertEquals("50 m", Bicim.yakinMesafe(50.0))
+    }
+
+    /** Devir §6.3: ön plan hizmetinin kalıcı bildirimi; sıradaki manevra ve kalan yol, §6.8 biçimleriyle. */
+    @Test fun bildirimMetni() {
+        val (baslik, metin) = BildirimMetni.seyir("K-22 Bolu Batı · sağdan çık.", 1430.0, 151_000.0, 6120.0, LocalTime.of(14, 0))
+        assertEquals("1,4 km · K-22 Bolu Batı · sağdan çık", baslik)
+        assertEquals("Kalan 151 km · 1 sa 42 dk · varış 15:42", metin)
+        assertEquals("300 m · Yolu izleyin", BildirimMetni.seyir(null, 310.0, 900.0, 60.0, LocalTime.NOON).first)
+        assertEquals("Varış noktasına ulaştınız", BildirimMetni.VARIS.first)
     }
 }

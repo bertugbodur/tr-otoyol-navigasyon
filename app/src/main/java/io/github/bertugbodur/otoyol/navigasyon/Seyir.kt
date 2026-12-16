@@ -2,6 +2,7 @@ package io.github.bertugbodur.otoyol.navigasyon
 
 import android.app.Application
 import android.location.Location
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,7 +15,7 @@ import com.stadiamaps.ferrostar.core.http.IResponse
 import com.stadiamaps.ferrostar.core.location.AndroidLocationProvider
 import com.stadiamaps.ferrostar.core.location.NavigationLocationProviding
 import com.stadiamaps.ferrostar.core.location.SimulatedLocationProvider
-import com.stadiamaps.ferrostar.core.service.ForegroundServiceManager
+import com.stadiamaps.ferrostar.core.service.FerrostarForegroundServiceManager
 import com.stadiamaps.ferrostar.core.location.toUserLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +28,7 @@ import uniffi.ferrostar.CourseFiltering
 import uniffi.ferrostar.GeographicCoordinate
 import uniffi.ferrostar.NavigationControllerConfig
 import uniffi.ferrostar.Route
+import uniffi.ferrostar.RouteDeviation
 import uniffi.ferrostar.RouteDeviationTracking
 import uniffi.ferrostar.RouteRequest
 import uniffi.ferrostar.TripState
@@ -122,6 +124,9 @@ class Seyir(app: Application) : AndroidViewModel(app) {
     private var seyirIsi: Job? = null
     private var rotaIsi: Job? = null
 
+    /** Devir §6.3: yönlendirme yalnız seyir sırasında ön plan hizmetiyle (kalıcı bildirim) sürer, varışta/bitince kapanır. */
+    private val onPlan by lazy { FerrostarForegroundServiceManager(getApplication(), SeyirBildirimi(getApplication())) }
+
     init { ses.setMuted(!sesAcik); veriYenile() }
 
     /** Veri dosyaları değişince (içe aktarma sonrası) arama, rota ve nokta verisini yeniden açar. */
@@ -205,7 +210,7 @@ class Seyir(app: Application) : AndroidViewModel(app) {
         val saglayici: NavigationLocationProviding = if (simulasyon) {
             SimulatedLocationProvider(viewModelScope, warpFactor = 2u).also { it.setRoute(route) }
         } else AndroidLocationProvider(getApplication())
-        val core = FerrostarCore(r, KullanilmayanHttp, saglayici, YAPILANDIRMA, OnPlanHizmeti)
+        val core = FerrostarCore(r, KullanilmayanHttp, saglayici, YAPILANDIRMA, onPlan)
         core.spokenInstructionObserver = ses
         cekirdek = core
         core.startNavigation(route, YAPILANDIRMA)
@@ -214,14 +219,30 @@ class Seyir(app: Application) : AndroidViewModel(app) {
         var toplam = route.distance
         var varisIsi: Job? = null
         var oncekiKonum: Location? = null
+        var gezindi = false
+        var sapmaAni: Long? = null
+        var sonTalimat: String? = null
         seyirIsi = viewModelScope.launch {
             core.state.collect { d ->
+                val ts = d.tripState
+                if (ts is TripState.Navigating) gezindi = true
+                // Bildirimdeki "Rotayı bitir" çekirdeği durdurur; durum boşa döner, ekran da ana haritaya döner.
+                if (gezindi && ts is TripState.Idle) { iptal(); return@collect }
+                if (BuildConfig.DEBUG && ts is TripState.Navigating) {
+                    if (ts.deviation is RouteDeviation.Deviation && sapmaAni == null) {
+                        sapmaAni = System.nanoTime(); Log.i(ETIKET, "sapma algılandı")
+                    }
+                    val talimat = ts.visualInstruction?.primaryContent?.text
+                    if (talimat != sonTalimat) { sonTalimat = talimat; Log.i(ETIKET, "talimat: $talimat") }
+                }
                 // Yeniden rota: geometri değişince rota üstündeki noktalar yeniden bulunur.
                 if (d.routeGeometry.isNotEmpty() && sonGeometri != null && d.routeGeometry != sonGeometri) {
                     val g = d.routeGeometry.map { c -> doubleArrayOf(c.lng, c.lat) }
                     val n = noktalar
                     seyirNoktalari = withContext(Dispatchers.Default) { n.rotaUzerinde(g) }
                     toplam = Izdusum(g).toplam
+                    sapmaAni?.let { Log.i(ETIKET, "yeniden rota: ${(System.nanoTime() - it) / 1_000_000} ms (sapmadan yeni rotaya)") }
+                    sapmaAni = null
                 }
                 if (d.routeGeometry.isNotEmpty()) sonGeometri = d.routeGeometry
                 asama = Asama.Seyirde(o.hedef, d, toplam, seyirNoktalari, r.sonAdimlar)
@@ -238,13 +259,20 @@ class Seyir(app: Application) : AndroidViewModel(app) {
                         if (!hasSpeed() && once != null) {
                             val ayni = once.latitude == latitude && once.longitude == longitude
                             val sn = (elapsedRealtimeNanos - once.elapsedRealtimeNanos) / 1e9
-                            if (ayni) { if (once.hasSpeed()) speed = once.speed }
+                            // Aynı konum sürerse araç durmuştur: 3 sn sonra hız 0 (eski hız ekranda kalmasın).
+                            if (ayni) speed = if (sn > 3.0 || !once.hasSpeed()) 0f else once.speed
                             else if (sn > 0.2) speed = (once.distanceTo(this) / sn).toFloat()
                         }
                     }
                     konum?.let { y -> if (once == null || once.latitude != y.latitude || once.longitude != y.longitude) oncekiKonum = y }
                 }
-                if (d.tripState is TripState.Complete && varisIsi == null) {
+                // Varış: Ferrostar Complete ya da rotada VARIS_METRE'den az kaldı. İkincisi gerekli: son dönüş adımı
+                // çok kısaysa (ör. 3 m) bir önceki adım "5 m geç" çıkış koşulunu hiç sağlamaz, araç hedefte durur, trip
+                // Complete olmaz (Faz 4, İzmir → Manisa sürüşünde görüldü).
+                val vardi = d.tripState is TripState.Complete ||
+                    (ts is TripState.Navigating && ts.progress.distanceRemaining <= VARIS_METRE)
+                if (vardi && varisIsi == null) {
+                    if (BuildConfig.DEBUG) Log.i(ETIKET, "varış")
                     ses.soyle("Varış noktasına ulaştınız")
                     // §7: hedefe varınca ana haritaya dönülür.
                     varisIsi = launch { delay(8000); iptal() }
@@ -287,6 +315,10 @@ class Seyir(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val GECMIS_EN_COK = 5
+        /** Yalnız hata ayıklama derlemesinde; konum yazılmaz (devir §0.9). */
+        const val ETIKET = "otoyol-seyir"
+        /** Hedefe bu kadar metre kala varılmış sayılır (Ferrostar'ın varış adımı koşuluyla aynı eşik). */
+        const val VARIS_METRE = 15.0
 
         fun hedefNoktasi(y: Yer) = Waypoint(GeographicCoordinate(y.lat, y.lon), WaypointKind.BREAK, null)
 
@@ -297,7 +329,7 @@ class Seyir(app: Application) : AndroidViewModel(app) {
         val YAPILANDIRMA = NavigationControllerConfig(
             waypointAdvance = WaypointAdvanceMode.WaypointWithinRange(100.0),
             stepAdvanceCondition = stepAdvanceDistanceEntryAndExit(distanceToEndOfStep = 30u, distanceAfterEndOfStep = 5u, minimumHorizontalAccuracy = 32u),
-            arrivalStepAdvanceCondition = stepAdvanceDistanceToEndOfStep(distance = 15u, minimumHorizontalAccuracy = 32u),
+            arrivalStepAdvanceCondition = stepAdvanceDistanceToEndOfStep(distance = VARIS_METRE.toInt().toUShort(), minimumHorizontalAccuracy = 32u),
             routeDeviationTracking = RouteDeviationTracking.StaticThreshold(minimumHorizontalAccuracy = 25u, maxAcceptableDeviation = 50.0),
             snappedLocationCourseFiltering = CourseFiltering.SNAP_TO_ROUTE,
         )
@@ -313,14 +345,4 @@ object AramaKilidi {
 /** Rota cihazda hesaplandığı için HTTP hiç kullanılmaz. */
 private object KullanilmayanHttp : HttpClientProvider {
     override suspend fun call(request: RouteRequest): IResponse = error("çevrimdışı: HTTP kullanılmaz")
-}
-
-/**
- * Ön plan hizmeti yok: multimedya ünitesinde uygulama sürüş boyunca ön planda ve ekran açık kalır.
- * (Arka planda seyir Faz 4'te.)
- */
-private object OnPlanHizmeti : ForegroundServiceManager {
-    override fun startService(stopNavigation: () -> Unit) {}
-    override fun stopService() {}
-    override fun onNavigationStateUpdated(state: NavigationState) {}
 }
